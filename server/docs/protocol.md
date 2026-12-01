@@ -300,7 +300,14 @@ edits can never reach a real match. Nothing in a sandbox is counted in the stati
 | `create_sandbox` | `scenario` (the document), `name` | makes the room and seats you in seat 0. The game exists at once, in the main phase at the start of the scenario's turn, so you can play your seat before anyone joins |
 | `join_sandbox` | `room`, `name` | takes seat 1 (no deck: the scenario has them). Join from a second browser tab to play both seats |
 | `edit` | `edit`, `seq` | changes the game without the rules (below). Either seat may; `seq` makes it stale-checked like an action |
+| `undo` | `seq` | takes back the last action or edit. Either seat may; stale-checked like an action. Refused with `illegal_action` / `nothing_to_undo` when nothing has been done since the scenario |
 | `action`, `leave`, `rejoin` | | as in any room: the real rules apply to every action |
+
+A sandbox room keeps a **log**: the scenario, and in order every action and edit that succeeded since, from either seat. The scenario, its
+seed and the log reproduce the game exactly, because the engine is deterministic (`engine.Replay`). An `update` in a sandbox room carries
+`log`, how many entries there are (what `undo` can take back; absent when 0). `undo` builds the game again from the scenario and the log
+without its last entry, so every earlier state comes back exactly, edits included, and play goes on from there. An empty log is valid. A
+game's log is capped at 5000 entries (`illegal_action` / `log_full` after that).
 
 `joined` carries `"sandbox": true`. Each seat is sent its own view, as always: a seat does not see the other's hand.
 

@@ -23,6 +23,7 @@ const (
 	MsgCreateSandbox = "create_sandbox" // create a sandbox room from a scenario
 	MsgJoinSandbox   = "join_sandbox"   // take the second seat of a sandbox room by code
 	MsgEdit          = "edit"           // change the game without the rules (sandbox only)
+	MsgUndo          = "undo"           // take back the last action or edit (sandbox only)
 )
 
 // Server message types.
@@ -103,7 +104,9 @@ type ServerMsg struct {
 	// Avatars are the seats' pictures (addresses), in the same order as Names; "" for a guest or the bot.
 	Avatars []string `json:"avatars,omitempty"`
 
-	Seq    int          `json:"seq,omitempty"`    // update: increases by one per change
+	Seq int `json:"seq,omitempty"` // update: increases by one per change
+	// Log, on an update of a sandbox room, is how many actions and edits have been made since the scenario (what undo can take back).
+	Log    int          `json:"log,omitempty"`
 	View   *view.View   `json:"view,omitempty"`   // update
 	Events []view.Event `json:"events,omitempty"` // update: what just happened, as this seat may see it
 

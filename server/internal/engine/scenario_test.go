@@ -424,3 +424,51 @@ func TestTheScenarioPageExampleLoads(t *testing.T) {
 		t.Fatalf("the example is refused: %v", err)
 	}
 }
+
+func TestReplayReproducesAGameAndNamesAnEntryThatFails(t *testing.T) {
+	cat := scenarioCatalog()
+	s, err := DecodeScenario([]byte(scenarioJSON()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := NewFromScenario(cat, Config{}, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var log []LogEntry
+	do := func(e LogEntry) {
+		t.Helper()
+		if err := g.ApplyEntry(e); err != nil {
+			t.Fatal(err)
+		}
+		log = append(log, e)
+	}
+	uid := g.uid(t, 0, "Grunt")
+	do(LogEntry{Seat: 0, Action: &Action{Kind: ActPlayCard, Card: uid, Lane: 1}})
+	do(LogEntry{Edit: &Edit{Kind: EditGive, Seat: 1, Card: "Wall"}})
+	do(LogEntry{Edit: &Edit{Kind: EditSetHP, Seat: 1, HP: 9}})
+	do(LogEntry{Seat: 0, Action: &Action{Kind: ActEndMain}})
+
+	again, err := Replay(cat, Config{}, s, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.String() != g.String() {
+		t.Error("replaying the log did not reproduce the game")
+	}
+	if empty, err := Replay(cat, Config{}, s, nil); err != nil || empty.State.Players[0].Lanes[1].Creature != nil {
+		t.Errorf("an empty log is the scenario's own position: %v", err)
+	}
+
+	// an entry that cannot be applied is named, and nothing is returned
+	bad := append(append([]LogEntry{}, log...), LogEntry{Seat: 0, Action: &Action{Kind: ActPlayCard, Card: 9999}})
+	g2, err := Replay(cat, Config{}, s, bad)
+	if i, ok := IsReplayError(err); g2 != nil || !ok || i != len(log) {
+		t.Errorf("want a ReplayError at %d, got %v %v", len(log), g2, err)
+	}
+	for _, e := range []LogEntry{{}, {Action: &Action{Kind: ActEndMain}, Edit: &Edit{Kind: EditSetHP, HP: 3}}} {
+		if err := g.ApplyEntry(e); err != ErrBadLogEntry {
+			t.Errorf("entry %+v: %v", e, err)
+		}
+	}
+}

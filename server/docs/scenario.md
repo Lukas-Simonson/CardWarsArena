@@ -119,7 +119,15 @@ this tab on to the game, where a "Sandbox CODE" chip marks the room. A refused s
 problem with its path. The messages behind it are in [protocol.md](protocol.md#sandbox); the page's code is in `web/scenario/`,
 and `web/scenario/example.json` is checked by a test to stay loadable.
 
+## The log
+
+A sandbox game records what happens after the scenario: an `engine.LogEntry` is an action by a seat, or an edit, and only ones that succeeded
+are kept. `engine.Replay(cat, cfg, scenario, log)` builds the game and applies the log, and returns a `*ReplayError` naming the first entry
+that fails. Because the engine is deterministic for a seed, the same scenario and log always give the same game; this is what `undo` uses
+(see [protocol.md](protocol.md#sandbox)), and what export, replay and fork build on. A log is tied to the rules it was made with: after a rule
+change a replay may diverge, and says which entry failed instead of showing another game.
+
 ## Not here yet
 
 The sandbox room that plays a scenario is in [protocol.md](protocol.md#sandbox), and the page for it is above. Export of a running
-game, the action log, undo, and edits from the game screen are later steps of #40. A bot can be one of the players later without changing this format.
+game, fork, version stamps, and undo and edits on the game screen are later steps of #40. A bot can be one of the players later without changing this format.
