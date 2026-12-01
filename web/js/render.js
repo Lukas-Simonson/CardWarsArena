@@ -15,6 +15,7 @@ import { t, fmtNumber } from "./i18n.js";
 import { isMyDecision } from "./state.js";
 import { sources, parseToken, discardSeats } from "./picker.js";
 import { buildPrompt } from "./prompt.js";
+import { sandboxTray } from "./sandboxui.js";
 
 const fmtJoin = (parts) => parts.join(t("tile.stats_sep"));
 const SHIELD = `<path d="M24 3 L44 9 V26 C44 40 35 48 24 51 C13 48 4 40 4 26 V9 Z" fill="#3f8fd6" stroke="#16212b" stroke-width="3.5" stroke-linejoin="round"/><path d="M24 8 L39 12.5 V26 C39 37 32 43.5 24 46" fill="none" stroke="#a8d6ff" stroke-width="2.5" opacity="0.7"/>`;
@@ -57,6 +58,7 @@ export function renderGame(root, model, on) {
 
   root.replaceChildren(h("div", { class: "table" },
     topbar(model2, on),
+    state.session?.sandbox ? sandboxTray({ state, cards, ui }, on) : null,
     h("div", { class: "cols" },
       h("div", { class: "main" },
         battlefield(model2, on),

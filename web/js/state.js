@@ -19,6 +19,8 @@ export function initialState() {
     error: null,           // last error shown to the player: { code, reason, params, message }
     closedReason: "",      // why the last room ended, in English
     closedCode: "",        // and as a code
+    steps: 0,              // sandbox: actions and edits since the scenario (what undo can take back)
+    warnings: [],          // sandbox: what loading the scenario or recording had to say (problems)
   };
 }
 
@@ -50,7 +52,7 @@ export function setStatus(state, status) {
 
 /** Clear the current room (used when leaving). */
 export function leave(state) {
-  return { ...state, session: null, view: null, seq: 0, waiting: false, log: [], error: null, opponent: { connected: null, name: "" } };
+  return { ...state, session: null, view: null, seq: 0, steps: 0, warnings: [], waiting: false, log: [], error: null, opponent: { connected: null, name: "" } };
 }
 
 /**
@@ -66,6 +68,7 @@ export function reduce(state, msg, cards = {}) {
         session: { room: msg.room, token: msg.token, seat: msg.seat, vsBot: !!msg.vs_bot, sandbox: !!msg.sandbox },
         names: msg.names ?? state.names,
         avatars: msg.avatars ?? state.avatars,
+        warnings: msg.warnings ?? (sameRoom ? state.warnings : []),
         error: null,
         closedReason: "",
         closedCode: "",
@@ -87,7 +90,7 @@ export function reduce(state, msg, cards = {}) {
       const lines = events.map((e) => describeEvent(ctx, e));
       const log = lines.length ? [...state.log, ...lines].slice(-LOG_LIMIT) : state.log;
       const avatars = msg.avatars?.length ? msg.avatars : state.avatars;
-      return { ...state, view: msg.view, seq: msg.seq, names, avatars, known, log, waiting: false, error: null };
+      return { ...state, view: msg.view, seq: msg.seq, steps: msg.log ?? 0, names, avatars, known, log, waiting: false, error: null };
     }
     case "room_closed":
       return { ...leave(state), closedReason: msg.message ?? "room closed", closedCode: msg.reason ?? "" };

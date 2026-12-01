@@ -2,7 +2,8 @@
 // reducer and the renderer. Everything here is plumbing; the logic is in the
 // other modules.
 import { Connection, wsUrl, normaliseServer } from "./net.js";
-import { sandboxCode, onConnectMessage } from "./sandbox.js";
+import { sandboxCode, onConnectMessage, FORK_KEY, exportFileName } from "./sandbox.js";
+import { newSandboxUi, exportDialog } from "./sandboxui.js";
 import { initialState, reduce, setStatus, leave } from "./state.js";
 import { renderGame, updateDetail } from "./render.js";
 import { isMyDecision, LOG_LIMIT } from "./state.js";
@@ -68,7 +69,7 @@ let myDecks = []; // the signed-in player's saved decks
 let selectedDeck = ""; // the deck on the shelf that will be played
 // What the player is in the middle of: the card they clicked (source), the
 // picker that tracks their choices for it, and what the card on show is.
-const ui = { source: "", picker: null, awaitingKind: false, inspect: null, discard: null, feedback: [] };
+const ui = { source: "", picker: null, awaitingKind: false, inspect: null, discard: null, feedback: [], sandbox: newSandboxUi(), forking: false };
 let conn = null;
 let staging = false; // a cast spell is on show; what it did is shown when it ends
 let stageTimer = null;
@@ -98,6 +99,9 @@ function onServerMessage(msg) {
 }
 
 function dispatch(msg) {
+  if (msg.type === "error") ui.forking = false; // a fork that was refused is not waiting for its export
+  if (msg.type === "exported") return showExported(msg.export);
+  if (msg.type === "position") return showPosition(msg);
   const before = state;
   state = reduce(state, msg, cards);
   if (msg.view) preloadArt(msg.view.preload, cards);
@@ -112,8 +116,33 @@ function dispatch(msg) {
   if (state !== before) render();
 }
 
+// ---------- sandbox: what an export answers (the tray that asks is in sandboxui.js)
+
+const pretty = (v) => JSON.stringify(v, null, 2);
+
+/** A recording came back: a fork is handed to a new tab (it opens from a link in the dialog), anything else is shown to copy. */
+function showExported(rec) {
+  const room = state.session?.room;
+  if (ui.forking) {
+    ui.forking = false;
+    let stored = true;
+    try { localStorage.setItem(FORK_KEY, JSON.stringify({ server, recording: rec })); } catch { stored = false; }
+    const link = new URL("/scenario/", location.origin);
+    link.searchParams.set("fork", "1");
+    if (normaliseServer(server) !== location.origin) link.searchParams.set("server", server);
+    exportDialog({ title: t("sandbox.fork_title", { n: rec.log.length }), text: pretty(rec), link: stored ? link.href : "", fileName: exportFileName("game", room), kind: "game" });
+    return;
+  }
+  exportDialog({ title: t("sandbox.export_title_game"), text: pretty(rec), fileName: exportFileName("game", room), kind: "game" });
+}
+
+/** A position came back: the scenario to copy, and what it could not say exactly. */
+function showPosition(msg) {
+  exportDialog({ title: t("sandbox.export_title_position"), text: pretty(msg.position), notes: (msg.dropped ?? []).map((p) => p.text), fileName: exportFileName("position", state.session?.room), kind: "position" });
+}
+
 function resetSelection() { ui.source = ""; ui.picker = null; ui.awaitingKind = false; }
-function resetUi() { resetSelection(); ui.inspect = null; ui.discard = null; }
+function resetUi() { resetSelection(); ui.inspect = null; ui.discard = null; ui.sandbox = newSandboxUi(); ui.forking = false; }
 
 function send(msg) {
   if (!conn?.send(msg)) dispatch({ type: "error", code: "not_connected", message: "not connected to the server" });
@@ -247,6 +276,11 @@ const on = {
     if (hover) updateDetail($("game"), ctxNow(), cardId);
     else render();
   },
+  onUndo() { send({ type: "undo", seq: state.seq }); },
+  onExport(kind) { send({ type: kind === "position" ? "export_position" : "export" }); },
+  onFork(at) { ui.forking = true; send({ type: "export", ...(at != null && { at }) }); },
+  onEdit(edit) { ui.sandbox.error = ""; send({ type: "edit", edit }); },
+  onSandboxChange() { render(); },
   onDiscard(seat) { ui.discard = ui.discard === seat ? null : seat; render(); },
   onLeave() {
     if (state.session) send({ type: "leave" });
