@@ -24,6 +24,7 @@ const (
 	MsgJoinSandbox   = "join_sandbox"   // take the second seat of a sandbox room by code
 	MsgEdit          = "edit"           // change the game without the rules (sandbox only)
 	MsgUndo          = "undo"           // take back the last action or edit (sandbox only)
+	MsgExport        = "export"         // ask for the game so far as a recording (sandbox only)
 )
 
 // Server message types.
@@ -36,6 +37,7 @@ const (
 	MsgError      = "error"       // a request failed
 	MsgRoomClosed = "room_closed" // the room is gone
 	MsgPong       = "pong"
+	MsgExported   = "exported" // the recording asked for with export
 )
 
 // Error codes.
@@ -56,6 +58,7 @@ const (
 	ErrWrongRoomKind = "wrong_room_kind" // a sandbox code used as a normal room, or the other way round
 	ErrSandboxOff    = "sandbox_off"     // this server has no sandbox rooms
 	ErrBadScenario   = "bad_scenario"    // the scenario or the edit was refused; params.problems say where
+	ErrBadLog        = "bad_log"         // an entry of the log given with a scenario could not be applied; params.index says which
 )
 
 // Why a room closed (room_closed's reason), with the English a client without its own words shows.
@@ -80,8 +83,12 @@ type ClientMsg struct {
 	Seed    *uint64 `json:"seed,omitempty"`     // create: fixed seed (only if the server allows it)
 	// Scenario is the position a sandbox room starts from (create_sandbox); see docs/scenario.md.
 	Scenario json.RawMessage `json:"scenario,omitempty"`
-	Edit     *engine.Edit    `json:"edit,omitempty"`   // edit
-	Action   *engine.Action  `json:"action,omitempty"` // action
+	Edit     *engine.Edit    `json:"edit,omitempty"` // edit
+	// Log is what was done since the scenario (create_sandbox): the game is built by replaying it, so a recording
+	// can be imported or forked. At (export) is how many log entries to keep: omitted, all of them.
+	Log    []engine.LogEntry `json:"log,omitempty"`
+	At     *int              `json:"at,omitempty"`
+	Action *engine.Action    `json:"action,omitempty"` // action
 	// Seq is the update seq the action was chosen from. If the game has moved
 	// on since, the server rejects the action as stale instead of applying it
 	// to a different position. Optional but strongly recommended.
@@ -103,6 +110,9 @@ type ServerMsg struct {
 	Names   []string `json:"names,omitempty"` // joined/update: seat display names
 	// Avatars are the seats' pictures (addresses), in the same order as Names; "" for a guest or the bot.
 	Avatars []string `json:"avatars,omitempty"`
+
+	// Export is the recording answering an export: the scenario as given, and the log.
+	Export *engine.Recording `json:"export,omitempty"`
 
 	Seq int `json:"seq,omitempty"` // update: increases by one per change
 	// Log, on an update of a sandbox room, is how many actions and edits have been made since the scenario (what undo can take back).

@@ -317,7 +317,9 @@ func (s *Server) createSandbox(sink Sink, user *store.User, addr string, m Clien
 	if err != nil {
 		return nil, "", scenarioError(err)
 	}
-	g, err := engine.NewFromScenario(s.cat, s.sandboxConfig(), sc)
+	// With a log the game is built by replaying it: an imported recording, or a fork. An entry that cannot be applied
+	// is named, and nothing is created.
+	g, err := engine.Replay(s.cat, s.sandboxConfig(), sc, m.Log)
 	if err != nil {
 		return nil, "", scenarioError(err)
 	}
@@ -335,7 +337,7 @@ func (s *Server) createSandbox(sink Sink, user *store.User, addr string, m Clien
 	for s.rooms[id] != nil {
 		id = newRoomCode()
 	}
-	r := &Room{id: id, srv: s, sandbox: true, addr: addr, g: g, scenario: sc, seed: sc.Seed, touched: time.Now(), onClose: s.removeRoom}
+	r := &Room{id: id, srv: s, sandbox: true, addr: addr, g: g, scenario: sc, scenarioRaw: append(json.RawMessage(nil), m.Scenario...), log: append([]engine.LogEntry(nil), m.Log...), seed: sc.Seed, touched: time.Now(), onClose: s.removeRoom}
 	host := &seat{name: cleanName(m.Name, "Player"), avatar: avatarOf(user), token: newToken(), sink: sink}
 	r.seats[0] = host
 	s.rooms[id] = r
@@ -357,6 +359,10 @@ func (s *Server) sandboxConfig() engine.Config {
 
 // scenarioError reports a refused scenario or edit: the first problem is the reason, and params.problems has them all.
 func scenarioError(err error) error {
+	var re *engine.ReplayError
+	if errors.As(err, &re) {
+		return &roomError{ErrBadLog, problem.Newf("log_entry_failed", "log entry %d could not be applied: %v", []any{re.Index + 1, re.Err}, "index", re.Index, "detail", re.Err.Error())}
+	}
 	var se *engine.ScenarioError
 	if !errors.As(err, &se) || len(se.Problems) == 0 {
 		return failBecause(ErrBadScenario, err)

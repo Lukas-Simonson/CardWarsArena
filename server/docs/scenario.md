@@ -127,7 +127,13 @@ that fails. Because the engine is deterministic for a seed, the same scenario an
 (see [protocol.md](protocol.md#sandbox)), and what export, replay and fork build on. A log is tied to the rules it was made with: after a rule
 change a replay may diverge, and says which entry failed instead of showing another game.
 
+## Recordings
+
+A **recording** is a scenario and its log together, `{ "version": 1, "scenario": {...}, "log": [...] }` (`engine.Recording`): what an export hands out,
+what an import takes, and what a bug report can attach. `Recording.Play` builds the game, `Upto(n)` cuts it after the first n entries (a fork point), and
+`DecodeRecording` reads one strictly. The scenario is kept as the JSON it came as. The messages are in [protocol.md](protocol.md#sandbox).
+
 ## Not here yet
 
-The sandbox room that plays a scenario is in [protocol.md](protocol.md#sandbox), and the page for it is above. Export of a running
-game, fork, version stamps, and undo and edits on the game screen are later steps of #40. A bot can be one of the players later without changing this format.
+The sandbox room that plays a scenario is in [protocol.md](protocol.md#sandbox), and the page for it is above. Exporting a position
+(a snapshot of a running game as a new scenario), version stamps, and undo, fork, export and edits on the game screen are later steps of #40. A bot can be one of the players later without changing this format.

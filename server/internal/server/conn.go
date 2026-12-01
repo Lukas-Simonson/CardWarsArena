@@ -258,6 +258,15 @@ func (c *client) dispatch(m ClientMsg) {
 		if err := room.edit(token, *m.Edit, m.Seq); err != nil {
 			c.fail(err)
 		}
+	case MsgExport:
+		room, token := c.membership()
+		if room == nil {
+			c.fail(fail(ErrNotInRoom, "join or create a room first"))
+			return
+		}
+		if err := room.export(token, m.At); err != nil {
+			c.fail(err)
+		}
 	case MsgUndo:
 		room, token := c.membership()
 		if room == nil {
