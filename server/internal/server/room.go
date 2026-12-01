@@ -70,6 +70,12 @@ type Room struct {
 	touched    time.Time
 	onClose    func(*Room)
 	finished   bool // the game has been counted as completed or abandoned
+
+	// sandbox marks a room that started from a scenario and accepts edits. It is fixed when the room is made: a
+	// sandbox cannot become a normal room, a normal room cannot become one, and nothing in one is counted. addr is
+	// who made it, for the limit per address.
+	sandbox bool
+	addr    string
 }
 
 func (r *Room) names() []string {
@@ -131,7 +137,7 @@ func (r *Room) broadcastLocked(events []engine.Event) {
 
 func (r *Room) joinedMsg(i int) ServerMsg {
 	seatNo := i
-	return ServerMsg{Type: MsgJoined, Room: r.id, Seat: &seatNo, Token: r.seats[i].token, VsBot: r.vsBot, Names: r.names(), Avatars: r.avatars()}
+	return ServerMsg{Type: MsgJoined, Room: r.id, Seat: &seatNo, Token: r.seats[i].token, VsBot: r.vsBot, Sandbox: r.sandbox, Names: r.names(), Avatars: r.avatars()}
 }
 
 func (r *Room) notifyOpponentLocked(i int, connected bool) {
@@ -149,6 +155,9 @@ func (r *Room) join(sink Sink, name, avatar string, deck decks.Info) (string, er
 	if r.closed {
 		return "", fail(ErrRoomNotFound, "room is closed")
 	}
+	if r.sandbox {
+		return "", fail(ErrWrongRoomKind, "this is a sandbox room: join it as a sandbox", "want", "sandbox")
+	}
 	if r.seats[1] != nil {
 		return "", fail(ErrRoomFull, "room is full")
 	}
@@ -165,6 +174,58 @@ func (r *Room) join(sink Sink, name, avatar string, deck decks.Info) (string, er
 	}
 	r.broadcastLocked(nil)
 	return r.seats[1].token, nil
+}
+
+// joinSandbox takes the second seat of a sandbox room. The game is already running; there is no deck to choose.
+func (r *Room) joinSandbox(sink Sink, name, avatar string) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	switch {
+	case r.closed:
+		return "", fail(ErrRoomNotFound, "room is closed")
+	case !r.sandbox:
+		return "", fail(ErrWrongRoomKind, "this is not a sandbox room", "want", "normal")
+	case r.seats[1] != nil:
+		return "", fail(ErrRoomFull, "room is full")
+	}
+	r.seats[1] = &seat{name: name, avatar: avatar, token: newToken(), sink: sink}
+	r.touched = time.Now()
+	sink.Send(r.joinedMsg(1))
+	r.notifyOpponentLocked(1, true)
+	if h := r.seats[0]; h.sink != nil {
+		h.sink.Send(ServerMsg{Type: MsgOpponent, Connected: boolp(true), Name: name})
+	}
+	r.broadcastLocked(nil)
+	return r.seats[1].token, nil
+}
+
+// edit changes a sandbox game without the rules (see engine.Edit) and tells everyone. Either seat may edit: both are
+// the same person. A refused edit changes nothing.
+func (r *Room) edit(token string, e engine.Edit, seq *int) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	switch {
+	case r.closed:
+		return fail(ErrRoomNotFound, "room is closed")
+	case !r.sandbox:
+		return fail(ErrWrongRoomKind, "only a sandbox room can be edited", "want", "sandbox")
+	}
+	if _, ok := r.seatOf(token); !ok {
+		return fail(ErrBadToken, "unknown token for this room")
+	}
+	if seq != nil && *seq != r.seq {
+		return fail(ErrStale, fmt.Sprintf("the game has moved on (now at seq %d)", r.seq), "seq", r.seq)
+	}
+	if err := r.g.Edit(e); err != nil {
+		var se *engine.ScenarioError
+		if errors.As(err, &se) {
+			return scenarioError(err)
+		}
+		return failBecause(ErrIllegal, err) // edit_not_now, edit_bad, a bad lane
+	}
+	r.touched = time.Now()
+	r.broadcastLocked(nil)
+	return nil
 }
 
 // rejoin reattaches a client to its seat and brings it up to date.
@@ -344,6 +405,14 @@ func botName(name string) string {
 	return name
 }
 
+// counters is where this room counts: nowhere for a sandbox, which is not a real match.
+func (r *Room) counters() *stats.Counters {
+	if r.sandbox {
+		return nil
+	}
+	return r.srv.counters()
+}
+
 func (r *Room) kind() string {
 	if r.vsBot {
 		return "bot"
@@ -356,7 +425,7 @@ func (s *seat) deckBucket() string { return stats.DeckBucket(s.deck.Set, s.deck.
 
 // countStart counts a game that has begun (both seats filled). A reconnect does not come through here.
 func (r *Room) countStart() {
-	c := r.srv.counters()
+	c := r.counters()
 	c.Add(stats.GamesStarted, 1)
 	c.Add(stats.GamesStarted+"."+r.kind(), 1)
 	for _, s := range r.seats {
@@ -368,7 +437,7 @@ func (r *Room) countStart() {
 
 // countMove counts what one move did, and the end of the game if it ended it. Called with the room locked.
 func (r *Room) countMove(events []engine.Event) {
-	c := r.srv.counters()
+	c := r.counters()
 	if c == nil {
 		return
 	}
@@ -397,5 +466,5 @@ func (r *Room) countAbandoned() {
 		return
 	}
 	r.finished = true
-	r.srv.counters().Add(stats.GamesAbandoned, 1)
+	r.counters().Add(stats.GamesAbandoned, 1)
 }

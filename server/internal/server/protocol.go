@@ -1,6 +1,8 @@
 package server
 
 import (
+	"encoding/json"
+
 	"cardwars/internal/engine"
 	"cardwars/internal/view"
 )
@@ -16,6 +18,11 @@ const (
 	MsgAction = "action" // perform a game action
 	MsgLeave  = "leave"  // leave (forfeits a game in progress)
 	MsgPing   = "ping"
+
+	// Sandbox rooms (docs/protocol.md, "Sandbox"): a room that starts from a scenario, and only those accept these.
+	MsgCreateSandbox = "create_sandbox" // create a sandbox room from a scenario
+	MsgJoinSandbox   = "join_sandbox"   // take the second seat of a sandbox room by code
+	MsgEdit          = "edit"           // change the game without the rules (sandbox only)
 )
 
 // Server message types.
@@ -45,6 +52,9 @@ const (
 	ErrServerFull    = "server_full"
 	ErrRateLimited   = "rate_limited"
 	ErrStale         = "stale_state"
+	ErrWrongRoomKind = "wrong_room_kind" // a sandbox code used as a normal room, or the other way round
+	ErrSandboxOff    = "sandbox_off"     // this server has no sandbox rooms
+	ErrBadScenario   = "bad_scenario"    // the scenario or the edit was refused; params.problems say where
 )
 
 // Why a room closed (room_closed's reason), with the English a client without its own words shows.
@@ -58,16 +68,19 @@ var closedText = map[string]string{ReasonHostLeft: "host left", ReasonOpponentLe
 
 // ClientMsg is anything a client may send. Which fields matter depends on Type.
 type ClientMsg struct {
-	Type    string         `json:"type"`
-	Name    string         `json:"name,omitempty"`     // display name (create, join)
-	Deck    string         `json:"deck,omitempty"`     // words from GET /api/decks (create, join)
-	VsBot   bool           `json:"vs_bot,omitempty"`   // create: play the computer
-	Bot     string         `json:"bot,omitempty"`      // create with vs_bot: which bot (see GET /api/bots); default heuristic
-	BotDeck string         `json:"bot_deck,omitempty"` // create: the computer's deck (default: any other playable deck)
-	Room    string         `json:"room,omitempty"`     // join, rejoin
-	Token   string         `json:"token,omitempty"`    // rejoin
-	Seed    *uint64        `json:"seed,omitempty"`     // create: fixed seed (only if the server allows it)
-	Action  *engine.Action `json:"action,omitempty"`   // action
+	Type    string  `json:"type"`
+	Name    string  `json:"name,omitempty"`     // display name (create, join)
+	Deck    string  `json:"deck,omitempty"`     // words from GET /api/decks (create, join)
+	VsBot   bool    `json:"vs_bot,omitempty"`   // create: play the computer
+	Bot     string  `json:"bot,omitempty"`      // create with vs_bot: which bot (see GET /api/bots); default heuristic
+	BotDeck string  `json:"bot_deck,omitempty"` // create: the computer's deck (default: any other playable deck)
+	Room    string  `json:"room,omitempty"`     // join, rejoin
+	Token   string  `json:"token,omitempty"`    // rejoin
+	Seed    *uint64 `json:"seed,omitempty"`     // create: fixed seed (only if the server allows it)
+	// Scenario is the position a sandbox room starts from (create_sandbox); see docs/scenario.md.
+	Scenario json.RawMessage `json:"scenario,omitempty"`
+	Edit     *engine.Edit    `json:"edit,omitempty"`   // edit
+	Action   *engine.Action  `json:"action,omitempty"` // action
 	// Seq is the update seq the action was chosen from. If the game has moved
 	// on since, the server rejects the action as stale instead of applying it
 	// to a different position. Optional but strongly recommended.
@@ -80,11 +93,13 @@ type ServerMsg struct {
 
 	Protocol int `json:"protocol,omitempty"` // hello
 
-	Room  string   `json:"room,omitempty"`  // joined, waiting
-	Seat  *int     `json:"seat,omitempty"`  // joined: 0 or 1
-	Token string   `json:"token,omitempty"` // joined: keep it to rejoin
-	VsBot bool     `json:"vs_bot,omitempty"`
-	Names []string `json:"names,omitempty"` // joined/update: seat display names
+	Room  string `json:"room,omitempty"`  // joined, waiting
+	Seat  *int   `json:"seat,omitempty"`  // joined: 0 or 1
+	Token string `json:"token,omitempty"` // joined: keep it to rejoin
+	VsBot bool   `json:"vs_bot,omitempty"`
+	// Sandbox is set on joined when the room is a sandbox.
+	Sandbox bool     `json:"sandbox,omitempty"`
+	Names   []string `json:"names,omitempty"` // joined/update: seat display names
 	// Avatars are the seats' pictures (addresses), in the same order as Names; "" for a guest or the bot.
 	Avatars []string `json:"avatars,omitempty"`
 
