@@ -15,6 +15,18 @@ export function sandboxCode(search) {
 /** What to say to take the second seat of a sandbox room. */
 export const joinSandbox = (room, name) => ({ type: "join_sandbox", room, name });
 
+/**
+ * What a tab says when it connects: a link to a sandbox (?sandbox=CODE) means "take the other seat", and wins over a
+ * session this tab saved earlier (a tab that already played, or one copied from the tab that made the room, would
+ * otherwise rejoin its old seat, or fail on a room that is gone, and never join). Without a link it rejoins its saved
+ * session for this server, if it has one. Null when there is nothing to say.
+ */
+export function onConnectMessage({ saved, server, sandbox, name }) {
+  if (sandbox) return joinSandbox(sandbox, name);
+  if (saved && saved.server === server) return { type: "rejoin", room: saved.room, token: saved.token };
+  return null;
+}
+
 /** The game page, for the tab that made the room to carry on in: with `server` when it is not the page's own origin. */
 export function gameLink(origin, server = "") {
   const u = new URL("/", origin);

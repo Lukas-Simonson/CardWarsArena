@@ -2,7 +2,7 @@
 // reducer and the renderer. Everything here is plumbing; the logic is in the
 // other modules.
 import { Connection, wsUrl, normaliseServer } from "./net.js";
-import { sandboxCode, joinSandbox } from "./sandbox.js";
+import { sandboxCode, onConnectMessage } from "./sandbox.js";
 import { initialState, reduce, setStatus, leave } from "./state.js";
 import { renderGame, updateDetail } from "./render.js";
 import { isMyDecision, LOG_LIMIT } from "./state.js";
@@ -528,15 +528,15 @@ function connect() {
   conn.open();
 }
 
-/** After (re)connecting, take our seat back if we had one. */
+/** After (re)connecting, take our seat back if we had one, or take the seat a sandbox link offers. */
 function rejoin() {
   let saved = null;
   try { saved = JSON.parse(sload("cw.session") ?? "null"); } catch {}
-  if (saved && saved.server === server) conn.send({ type: "rejoin", room: saved.room, token: saved.token });
-  else if (sandboxToJoin) {
-    // A link from the /scenario page: take the other seat of that sandbox room. Once asked, forget it, so a reload
-    // comes back through the saved session instead of asking again.
-    conn.send(joinSandbox(sandboxToJoin, $("name").value));
+  const msg = onConnectMessage({ saved, server, sandbox: sandboxToJoin, name: $("name").value });
+  if (!msg) return;
+  conn.send(msg);
+  if (sandboxToJoin) {
+    // Once asked, forget the link, so a reload (or a reconnect) comes back through the saved session instead of asking again.
     sandboxToJoin = "";
     history.replaceState(null, "", withoutParam(location.href, "sandbox"));
   }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sandboxCode, joinSandbox, seatLink, gameLink } from "../js/sandbox.js";
+import { sandboxCode, joinSandbox, seatLink, gameLink, onConnectMessage } from "../js/sandbox.js";
 
 test("a sandbox code is read from the link, upper-cased, and only if it can be a room code", () => {
   assert.equal(sandboxCode("?sandbox=abcd"), "ABCD");
@@ -23,4 +23,17 @@ test("the link for the other seat names the room, and the server only when it is
 test("the tab that made the room carries on at the game page, on the same server", () => {
   assert.equal(gameLink("https://cards.example.com", "https://cards.example.com"), "https://cards.example.com/");
   assert.equal(gameLink("http://localhost:5173", "http://localhost:8080"), "http://localhost:5173/?server=http%3A%2F%2Flocalhost%3A8080");
+});
+
+test("a sandbox link wins over a saved session, which would otherwise keep the tab in its old seat or room", () => {
+  const saved = { server: "http://s", room: "WXYZ", token: "tok" };
+  assert.deepEqual(onConnectMessage({ saved, server: "http://s", sandbox: "ABCD", name: "Finn" }), { type: "join_sandbox", room: "ABCD", name: "Finn" });
+  assert.deepEqual(onConnectMessage({ saved: null, server: "http://s", sandbox: "ABCD", name: "Finn" }), { type: "join_sandbox", room: "ABCD", name: "Finn" });
+});
+
+test("with no link, a tab rejoins its saved session for this server, and only that", () => {
+  const saved = { server: "http://s", room: "WXYZ", token: "tok" };
+  assert.deepEqual(onConnectMessage({ saved, server: "http://s", sandbox: "", name: "Finn" }), { type: "rejoin", room: "WXYZ", token: "tok" });
+  assert.equal(onConnectMessage({ saved, server: "http://other", sandbox: "", name: "Finn" }), null);
+  assert.equal(onConnectMessage({ saved: null, server: "http://s", sandbox: "", name: "Finn" }), null);
 });
