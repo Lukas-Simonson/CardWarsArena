@@ -10,8 +10,19 @@
 
 	# The statistics page is not linked from the game; /stats opens it.
 	redir /stats /stats/ 308
-	# Likewise the scenario sandbox page.
-	redir /scenario /scenario/?{query} 308
+	# Likewise the scenario sandbox page; ?server= is kept when there is a query.
+	@scenario_q {
+		path /scenario
+		expression {query} != ""
+	}
+	redir @scenario_q /scenario/?{query} 308
+	redir /scenario /scenario/ 308
+
+	# The client is plain files with no build step, so nothing in them is named by a hash: ask the browser to check
+	# with the server every time (a cheap 304) instead of reusing a stale copy, which mixes old and new modules after
+	# an update.
+	@code path / /index.html /js/* /css/* /locales/* /stats/* /scenario/*
+	header @code Cache-Control "no-cache"
 
 	file_server
 }
