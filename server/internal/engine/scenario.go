@@ -429,14 +429,17 @@ func (l *loader) lane(p PlayerID, i int, s *ScenarioLane, path string) {
 			dst.Building = &Building{Instance: g.newInstance(id, p), Status: l.status(path+".building", b.Exhausted, "")}
 		}
 	}
-	cr := s.Creature
-	if cr == nil {
-		return
+	if cr := s.Creature; cr != nil {
+		dst.Creature = l.creature(p, cr, path+".creature")
 	}
-	cp := path + ".creature"
+}
+
+// creature builds a Creature in play from its description, or returns nil (after recording why) when it cannot be.
+func (l *loader) creature(p PlayerID, cr *ScenarioCreature, cp string) *Creature {
+	g := l.g
 	id, c := l.place(p, cr.Card, cp+".card", card.Creature)
 	if c == nil {
-		return
+		return nil
 	}
 	l.count(cp+".damage", cr.Damage, 0, 9999)
 	creature := &Creature{Instance: g.newInstance(id, p), Damage: cr.Damage, Status: l.status(cp, cr.Exhausted, cr.ExhaustedBy)}
@@ -471,7 +474,7 @@ func (l *loader) lane(p PlayerID, i int, s *ScenarioLane, path string) {
 		e.check(l, ep, cr, p)
 		e.apply(l, creature, p)
 	}
-	dst.Creature = creature
+	return creature
 }
 
 // status is the Status a card starts in: Ready, or exhausted (Flooped, or Fought when by says "fight"; a Building has no

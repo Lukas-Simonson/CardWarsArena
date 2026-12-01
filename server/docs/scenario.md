@@ -112,5 +112,5 @@ A scenario is refused whole: nothing is partly loaded. A `*ScenarioError` lists 
 
 ## Not here yet
 
-Which seat a person controls, the sandbox room and its limits, the `/scenario` page, export of a running game, the action log
-and undo are later steps of #40. A bot can be one of the players later without changing this format.
+The sandbox room that plays a scenario is in [protocol.md](protocol.md#sandbox). The `/scenario` page, export of a running game, the
+action log and undo are later steps of #40. A bot can be one of the players later without changing this format.

@@ -60,6 +60,7 @@ Both images are configured through environment variables, so they run on any hos
 | `CARDWARS_DISCORD_CLIENT_ID`, `CARDWARS_DISCORD_CLIENT_SECRET` | | The app's credentials at Discord. A provider without both is not offered. |
 | `CARDWARS_GITHUB_CLIENT_ID`, `CARDWARS_GITHUB_CLIENT_SECRET` | | The same for GitHub. |
 | `CARDWARS_FEEDBACK` | `-feedback` | `1` shows links to this project's bug, card-problem and feature forms and its GitHub repository under the home screen. Off by default, so a server of your own does not send reports to this project. |
+| `CARDWARS_SANDBOX` | `-sandbox` | On by default; `0` turns off sandbox rooms (games that start from a scenario, for testing; see [Sandbox](server/docs/protocol.md#sandbox)). |
 | `CARDWARS_STATS` | `-stats` | On by default; `0` turns off the shared totals behind `GET /api/stats`. See [Statistics](#statistics). |
 
 The other flags (`-addr`, `-data`, `-origins`, `-bot-delay`, `-dev`) are described in [`server/docs/protocol.md`](server/docs/protocol.md).

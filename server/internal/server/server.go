@@ -7,6 +7,7 @@ import (
 	"cardwars/internal/stats"
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -58,6 +59,12 @@ type Config struct {
 	// (AllowSeed or AllowUnmodelled) are never counted: they are not real matches.
 	Stats  *stats.Counters
 	Logger *slog.Logger
+	// DisableSandbox turns off sandbox rooms (rooms that start from a scenario and accept edits). They are safe to
+	// leave on: nothing in one is counted and no normal room can become one.
+	DisableSandbox bool
+	// MaxSandboxes caps sandbox rooms in all (default 100) and MaxSandboxesPerAddr per address (default 5).
+	MaxSandboxes        int
+	MaxSandboxesPerAddr int
 }
 
 // Server is the HTTP handler and room registry.
@@ -69,6 +76,9 @@ type Server struct {
 
 	mu    sync.Mutex
 	rooms map[string]*Room
+	// sandboxes counts the sandbox rooms, in all and per address.
+	sandboxes       int
+	sandboxesByAddr map[string]int
 }
 
 // New loads the card data and prepares a server.
@@ -88,6 +98,12 @@ func New(cfg Config) (*Server, error) {
 	if cfg.MaxRooms == 0 {
 		cfg.MaxRooms = 1000
 	}
+	if cfg.MaxSandboxes == 0 {
+		cfg.MaxSandboxes = 100
+	}
+	if cfg.MaxSandboxesPerAddr == 0 {
+		cfg.MaxSandboxesPerAddr = 5
+	}
 	if cfg.MessagesPerSecond == 0 {
 		cfg.MessagesPerSecond = 20
 	}
@@ -103,7 +119,7 @@ func New(cfg Config) (*Server, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.New(slog.NewTextHandler(discard{}, nil))
 	}
-	return &Server{cfg: cfg, cat: cfg.Catalog, decks: decks.Find(cfg.Catalog), log: cfg.Logger, rooms: map[string]*Room{}}, nil
+	return &Server{cfg: cfg, cat: cfg.Catalog, decks: decks.Find(cfg.Catalog), log: cfg.Logger, rooms: map[string]*Room{}, sandboxesByAddr: map[string]int{}}, nil
 }
 
 type discard struct{}
@@ -151,6 +167,12 @@ func (s *Server) counters() *stats.Counters {
 
 func (s *Server) removeRoom(r *Room) {
 	s.mu.Lock()
+	if _, ok := s.rooms[r.id]; ok && r.sandbox {
+		s.sandboxes--
+		if s.sandboxesByAddr[r.addr]--; s.sandboxesByAddr[r.addr] <= 0 {
+			delete(s.sandboxesByAddr, r.addr)
+		}
+	}
 	delete(s.rooms, r.id)
 	s.mu.Unlock()
 }
@@ -283,6 +305,64 @@ func (s *Server) create(sink Sink, user *store.User, m ClientMsg) (*Room, string
 	}
 	r.mu.Unlock()
 	return r, host.token, nil
+}
+
+// createSandbox makes a sandbox room from a scenario, with the client in seat 0. The game exists at once, so the host can
+// play their seat before anyone joins the other; the scenario is checked first and nothing is created if it is refused.
+func (s *Server) createSandbox(sink Sink, user *store.User, addr string, m ClientMsg) (*Room, string, error) {
+	if s.cfg.DisableSandbox {
+		return nil, "", fail(ErrSandboxOff, "this server has no sandbox rooms")
+	}
+	sc, err := engine.DecodeScenario(m.Scenario)
+	if err != nil {
+		return nil, "", scenarioError(err)
+	}
+	g, err := engine.NewFromScenario(s.cat, engine.Config{AllowUnimplemented: s.cfg.AllowUnmodelled}, sc)
+	if err != nil {
+		return nil, "", scenarioError(err)
+	}
+
+	s.mu.Lock()
+	switch {
+	case len(s.rooms) >= s.cfg.MaxRooms || s.sandboxes >= s.cfg.MaxSandboxes:
+		s.mu.Unlock()
+		return nil, "", fail(ErrServerFull, "too many games in progress; try again later")
+	case s.sandboxesByAddr[addr] >= s.cfg.MaxSandboxesPerAddr:
+		s.mu.Unlock()
+		return nil, "", fail(ErrRateLimited, "too many sandbox rooms from this address; close one first")
+	}
+	id := newRoomCode()
+	for s.rooms[id] != nil {
+		id = newRoomCode()
+	}
+	r := &Room{id: id, srv: s, sandbox: true, addr: addr, g: g, seed: sc.Seed, touched: time.Now(), onClose: s.removeRoom}
+	host := &seat{name: cleanName(m.Name, "Player"), avatar: avatarOf(user), token: newToken(), sink: sink}
+	r.seats[0] = host
+	s.rooms[id] = r
+	s.sandboxes++
+	s.sandboxesByAddr[addr]++
+	s.mu.Unlock()
+
+	r.mu.Lock()
+	sink.Send(r.joinedMsg(0))
+	r.broadcastLocked(nil)
+	r.mu.Unlock()
+	return r, host.token, nil
+}
+
+// scenarioError reports a refused scenario or edit: the first problem is the reason, and params.problems has them all.
+func scenarioError(err error) error {
+	var se *engine.ScenarioError
+	if !errors.As(err, &se) || len(se.Problems) == 0 {
+		return failBecause(ErrBadScenario, err)
+	}
+	first := se.Problems[0]
+	params := map[string]any{}
+	for k, v := range first.Params {
+		params[k] = v
+	}
+	params["problems"] = se.Problems
+	return &roomError{ErrBadScenario, &problem.Problem{Code: first.Code, Params: params, Text: first.Text}}
 }
 
 // Handler serves the WebSocket endpoint, the JSON API and the debug page.

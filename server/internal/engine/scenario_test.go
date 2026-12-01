@@ -328,3 +328,79 @@ func TestScenarioWithRealCards(t *testing.T) {
 		t.Errorf("Corn Dog was not played: %+v", c)
 	}
 }
+
+func TestEditsChangeAGameAndRefuseWhatIsWrong(t *testing.T) {
+	g, err := load(scenarioJSON())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pl := &g.State.Players[0]
+	hand := len(pl.Hand)
+	if err := g.Edit(Edit{Kind: EditGive, Seat: 0, Card: "Brute"}); err != nil || len(pl.Hand) != hand+1 || pl.Hand[hand].CardID != "Brute" {
+		t.Fatalf("give: %v %v", err, pl.Hand)
+	}
+	if err := g.Edit(Edit{Kind: EditPut, Seat: 0, Lane: 1, Creature: &ScenarioCreature{Card: "Grunt", Damage: 1, Exhausted: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if c := pl.Lanes[1].Creature; c == nil || c.Damage != 1 || c.Status != Flooped {
+		t.Errorf("put: %+v", c)
+	}
+	if err := g.Edit(Edit{Kind: EditPut, Seat: 1, Lane: 0, Building: &ScenarioBuilding{Card: "Hut"}}); err != nil || g.State.Players[1].Lanes[0].Building == nil {
+		t.Errorf("a Building: %v", err)
+	}
+	if err := g.Edit(Edit{Kind: EditSetHP, Seat: 1, HP: 3}); err != nil || g.State.Players[1].HP != 3 {
+		t.Errorf("hp: %v", err)
+	}
+	if err := g.Edit(Edit{Kind: EditSetActions, Actions: 7}); err != nil || g.State.ActionsLeft != 7 {
+		t.Errorf("actions: %v", err)
+	}
+	if err := g.Edit(Edit{Kind: EditSetLandscape, Seat: 0, Lane: 3, Land: card.BluePlains, FaceDown: true}); err != nil {
+		t.Fatal(err)
+	}
+	if l := pl.Lanes[3]; l.Landscape != card.BluePlains || !l.FaceDown || l.Frozen {
+		t.Errorf("landscape: %+v", l)
+	}
+
+	// what is wrong is refused, and nothing changes
+	before := g.String()
+	for name, e := range map[string]Edit{
+		"an unknown card":               {Kind: EditGive, Card: "Nope"},
+		"a Hero":                        {Kind: EditGive, Card: "Hero Guy"},
+		"a Creature that would die":     {Kind: EditPut, Lane: 2, Creature: &ScenarioCreature{Card: "Grunt", Damage: 3}},
+		"a Spell in a lane":             {Kind: EditPut, Lane: 2, Creature: &ScenarioCreature{Card: "Fizzle"}},
+		"a bad effect":                  {Kind: EditPut, Lane: 2, Creature: &ScenarioCreature{Card: "Grunt", Effects: []json.RawMessage{json.RawMessage(`{"type":"nope"}`)}}},
+		"neither creature nor building": {Kind: EditPut, Lane: 2},
+		"both":                          {Kind: EditPut, Lane: 2, Creature: &ScenarioCreature{Card: "Grunt"}, Building: &ScenarioBuilding{Card: "Hut"}},
+		"a lane out of range":           {Kind: EditPut, Lane: 4, Creature: &ScenarioCreature{Card: "Grunt"}},
+		"no hit points":                 {Kind: EditSetHP, HP: 0},
+		"too many actions":              {Kind: EditSetActions, Actions: 99},
+		"an unknown landscape":          {Kind: EditSetLandscape, Land: "mud"},
+		"a seat that does not exist":    {Kind: EditGive, Seat: 2, Card: "Grunt"},
+		"an unknown kind":               {Kind: "explode"},
+	} {
+		if err := g.Edit(e); err == nil {
+			t.Errorf("%s: was applied", name)
+		}
+		if g.String() != before {
+			t.Errorf("%s: a refused edit changed the game", name)
+			before = g.String()
+		}
+	}
+
+	// an edit that kills a Creature settles: the game is legal afterwards
+	g2, _ := load(scenarioJSON())
+	if err := g2.Edit(Edit{Kind: EditSetHP, Seat: 0, HP: 1}); err != nil {
+		t.Fatal(err)
+	}
+
+	// nothing is edited while a question is open, or after the game is over
+	g3, _ := load(scenarioJSON())
+	g3.State.Choice = &Choice{Player: 0, Kind: ChoiceDiscard, Count: 1}
+	if err := g3.Edit(Edit{Kind: EditSetHP, HP: 5}); err != ErrEditNotNow {
+		t.Errorf("edit during a question: %v", err)
+	}
+	g3.State.Choice, g3.State.Phase = nil, PhaseOver
+	if err := g3.Edit(Edit{Kind: EditSetHP, HP: 5}); err != ErrEditNotNow {
+		t.Errorf("edit after the game: %v", err)
+	}
+}

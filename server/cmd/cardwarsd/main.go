@@ -30,12 +30,13 @@ func main() {
 		public   = flag.String("public-url", os.Getenv("CARDWARS_PUBLIC_URL"), "where browsers reach this server, e.g. https://cards.example.com (for -auth oauth) [$CARDWARS_PUBLIC_URL]")
 		feedback = flag.Bool("feedback", envBool("CARDWARS_FEEDBACK"), "show links to the project's bug, card and feature forms and its repository on the home screen [$CARDWARS_FEEDBACK]")
 		statsOn  = flag.Bool("stats", envBoolOr("CARDWARS_STATS", true), "count shared, anonymous totals (games, cards played, ...) for GET /api/stats; kept across restarts when there is a -db [$CARDWARS_STATS]")
+		sandbox  = flag.Bool("sandbox", envBoolOr("CARDWARS_SANDBOX", true), "allow sandbox rooms: games that start from a scenario and accept edits; nothing in one is counted [$CARDWARS_SANDBOX]")
 		dev      = flag.Bool("dev", false, "development mode: clients may choose seeds and play unmodelled cards")
 	)
 	flag.Parse()
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 
-	cfg := server.Config{DataDir: *data, BotDelay: *delay, Feedback: *feedback, AllowSeed: *dev, AllowUnmodelled: *dev, Logger: log}
+	cfg := server.Config{DataDir: *data, BotDelay: *delay, Feedback: *feedback, AllowSeed: *dev, AllowUnmodelled: *dev, DisableSandbox: !*sandbox, Logger: log}
 	if *origins != "" {
 		cfg.OriginPatterns = strings.Split(*origins, ",")
 	}
