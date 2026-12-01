@@ -1,0 +1,71 @@
+{
+  "name": "Whump costs full price into an empty Lane",
+  "note": "From fern_test.go: TestWhumpCostsLessByTheCostOfWhatItReplaces.",
+  "scenario": {
+    "version": 1,
+    "seed": 1,
+    "actions": 3,
+    "players": [
+      {
+        "deck_list": [
+          {
+            "card": "courageous-armourdillo"
+          }
+        ],
+        "hero": "fern",
+        "hand": [
+          "courageous-armourdillo"
+        ],
+        "lanes": [
+          {
+            "landscape": "nice_lands"
+          },
+          {
+            "landscape": "nice_lands"
+          },
+          {
+            "landscape": "nice_lands"
+          },
+          {
+            "landscape": "nice_lands"
+          }
+        ]
+      },
+      {
+        "deck_list": [
+          {
+            "card": "wall-of-ears",
+            "count": 3
+          }
+        ],
+        "hero": "finn",
+        "hand": [],
+        "lanes": [
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "seat": 0,
+      "do": "play_card",
+      "card": "courageous-armourdillo",
+      "lane": 3,
+      "expect": {
+        "actions_left": 0
+      }
+    }
+  ]
+}

@@ -1,0 +1,104 @@
+{
+  "name": "A Gobble stack grows with each Gobble Creature that replaces",
+  "note": "From fern_test.go: TestGobbleStacksGrowAndGoTogether (the first half).",
+  "scenario": {
+    "version": 1,
+    "seed": 1,
+    "actions": 9,
+    "players": [
+      {
+        "deck_list": [
+          {
+            "card": "treasured-cobnoblin"
+          },
+          {
+            "card": "precious-cobnoblin"
+          },
+          {
+            "card": "adored-cobnoblin"
+          }
+        ],
+        "hero": "fern",
+        "hand": [
+          "precious-cobnoblin",
+          "adored-cobnoblin"
+        ],
+        "lanes": [
+          {
+            "landscape": "nice_lands",
+            "creature": {
+              "card": "treasured-cobnoblin"
+            }
+          },
+          {
+            "landscape": "nice_lands"
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          }
+        ]
+      },
+      {
+        "deck_list": [
+          {
+            "card": "wall-of-ears",
+            "count": 3
+          }
+        ],
+        "hero": "finn",
+        "hand": [],
+        "lanes": [
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "seat": 0,
+      "do": "play_card",
+      "card": "precious-cobnoblin",
+      "lane": 0
+    },
+    {
+      "seat": 0,
+      "do": "play_card",
+      "card": "adored-cobnoblin",
+      "lane": 0
+    }
+  ],
+  "expect": {
+    "players": [
+      {
+        "discard": [],
+        "lanes": [
+          {
+            "creature": {
+              "card": "adored-cobnoblin",
+              "atk": 4,
+              "def": 11,
+              "gobbled": [
+                "treasured-cobnoblin",
+                "precious-cobnoblin"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
