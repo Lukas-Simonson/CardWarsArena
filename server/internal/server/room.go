@@ -299,6 +299,32 @@ func (r *Room) export(token string, at *int) error {
 	return nil
 }
 
+// exportPosition hands the asking seat the position now as a new scenario, and what it could not write exactly (see
+// engine.Game.Snapshot). Only at a clean point, in a sandbox; it changes nothing.
+func (r *Room) exportPosition(token string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	switch {
+	case r.closed:
+		return fail(ErrRoomNotFound, "room is closed")
+	case !r.sandbox:
+		return fail(ErrWrongRoomKind, "only a sandbox room can be exported", "want", "sandbox")
+	}
+	i, ok := r.seatOf(token)
+	if !ok {
+		return fail(ErrBadToken, "unknown token for this room")
+	}
+	s, dropped, err := r.g.Snapshot()
+	if err != nil {
+		return failBecause(ErrIllegal, err)
+	}
+	if dropped == nil {
+		dropped = []*problem.Problem{}
+	}
+	r.seats[i].sink.Send(ServerMsg{Type: MsgPosition, Position: s, Dropped: dropped})
+	return nil
+}
+
 // rejoin reattaches a client to its seat and brings it up to date.
 func (r *Room) rejoin(token string, sink Sink) error {
 	r.mu.Lock()

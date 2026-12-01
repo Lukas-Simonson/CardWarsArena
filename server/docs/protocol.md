@@ -119,7 +119,7 @@ in the player's language. An `error` has
   `wrong_phase`, `not_your_turn`, `already_decided`, `no_mulligan`, `unknown_action`, `no_such_card`, `bad_lane`,
   `no_actions`, `landscapes`, `flooped`, `deck_empty`, `no_attacker`, `first_turn`, `not_playable`, `cannot_attack`,
   `no_target`, `not_ready`, `no_ability`, `pending`, `no_pending`, `bad_target`, `condition`, `choice`, `no_choice`,
-  `limit`, `option_required`, `edit_not_now`, `edit_bad`, `bad_at`, `no_floop`, `frozen`, `not_frozen`, `no_replace`, `inert`. For `bad_request` it is `not_text`,
+  `limit`, `option_required`, `edit_not_now`, `edit_bad`, `bad_at`, `snapshot_not_now`, `no_floop`, `frozen`, `not_frozen`, `no_replace`, `inert`. For `bad_request` it is `not_text`,
   `invalid_json` (`detail`), `action_required`, `unknown_message_type` (`type`), `unknown_bot` (`name`, `bots`). For
   `unknown_deck` it is `no_deck_matches` (`query`), `deck_ambiguous` (`query`, `decks`), `deck_not_found`,
   `sign_in_required` or `no_bot_deck`; for `deck_not_playable`, `problems` lists the deck's problems (see below).
@@ -301,6 +301,7 @@ edits can never reach a real match. Nothing in a sandbox is counted in the stati
 | `join_sandbox` | `room`, `name` | takes seat 1 (no deck: the scenario has them). Join from a second browser tab to play both seats |
 | `edit` | `edit`, `seq` | changes the game without the rules (below). Either seat may; `seq` makes it stale-checked like an action |
 | `export` | `at` (optional) | answers with an `exported` message: the game so far as a recording (below). `at` keeps only the first that many log entries |
+| `export_position` | | answers with a `position` message: the game now as a **new scenario** (`position`) and what it could not write exactly (`dropped`, absent when nothing; each `{ "code": "snapshot_dropped", "params": { "path" }, "text" }`). Only at a clean point (`illegal_action` / `snapshot_not_now` otherwise). Both seats' hands and the deck order are in it. See [scenario.md](scenario.md#writing-a-position-the-snapshot) |
 | `undo` | `seq` | takes back the last action or edit. Either seat may; stale-checked like an action. Refused with `illegal_action` / `nothing_to_undo` when nothing has been done since the scenario |
 | `action`, `leave`, `rejoin` | | as in any room: the real rules apply to every action |
 

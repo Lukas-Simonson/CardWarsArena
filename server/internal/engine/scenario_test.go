@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 	"testing"
 
@@ -509,4 +510,158 @@ func TestRecordingsAreReadStrictlyAndCutAtAPoint(t *testing.T) {
 	if _, _, err := rec.Play(scenarioCatalog(), Config{}); err == nil {
 		t.Error("a recording with a refused scenario played")
 	}
+}
+
+func TestUnderShieldedAndBurnLoad(t *testing.T) {
+	doc := strings.Replace(scenarioJSON(), `{"type":"stat_mod","def":1}`, `{"type":"stat_mod","def":1},{"type":"under","cards":["Gulper"]},{"type":"shielded"}`, 1)
+	doc = strings.Replace(doc, `"deck_list":[{"card":"Grunt","count":3},{"card":"Brute","count":2},{"card":"Pig","count":2},{"card":"Hut"},{"card":"Fizzle"},{"card":"Gulper","count":2}]`,
+		`"burn":3,"deck_list":[{"card":"Grunt","count":3},{"card":"Brute","count":2},{"card":"Pig","count":2},{"card":"Hut"},{"card":"Fizzle"},{"card":"Gulper","count":3}]`, 1)
+	g, err := load(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := g.State.Players[0].Lanes[0].Creature
+	if len(c.Under) != 1 || c.Under[0].CardID != "Gulper" || !c.Shielded || g.State.Players[0].Burn != 3 {
+		t.Errorf("under %v shielded %v burn %d", c.Under, c.Shielded, g.State.Players[0].Burn)
+	}
+	refuses(t, "a Spell underneath", strings.Replace(doc, `{"type":"under","cards":["Gulper"]}`, `{"type":"under","cards":["Fizzle"]}`, 1), "scenario_wrong_type", "effects[4].cards[0]")
+	refuses(t, "nothing underneath", strings.Replace(doc, `{"type":"under","cards":["Gulper"]}`, `{"type":"under","cards":[]}`, 1), "scenario_empty", "effects[4].cards")
+	refuses(t, "burn out of range", strings.Replace(doc, `"burn":3`, `"burn":-1`, 1), "scenario_range", "players[0].burn")
+}
+
+func TestSnapshotWritesThePositionAndSaysWhatItLeftOut(t *testing.T) {
+	g, err := load(scenarioJSON())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := g.State.Players[0].Lanes[0].Creature
+	c.Under = []Instance{g.newInstance("Gulper", 0)}
+	c.Shielded = true
+	g.State.Players[0].Burn = 2
+	g.State.Players[1].Lanes[2].Frozen = true
+
+	// nothing temporary: nothing dropped
+	s, dropped, err := g.Snapshot()
+	if err != nil || len(dropped) != 0 {
+		t.Fatalf("%v %v", err, dropped)
+	}
+	raw, _ := json.Marshal(s)
+	g2, err := load(string(raw))
+	if err != nil {
+		t.Fatalf("the snapshot does not load: %v\n%s", err, raw)
+	}
+	if a, b := positionOf(g), positionOf(g2); a != b {
+		t.Errorf("the loaded position differs:\n%s\n%s", a, b)
+	}
+
+	// per-turn and rare state is left out and listed, with where it was
+	c.TempATK, c.Silenced = 2, true
+	g.State.Players[0].Lanes[1].Extra = []*Building{{Instance: g.newInstance("Hut", 0)}}
+	g.State.RainbowHand = []int{g.State.Players[0].Hand[0].UID}
+	g.State.Players[0].HeroFired = []int{0}
+	_, dropped, err = g.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths := map[string]bool{}
+	for _, d := range dropped {
+		if d.Code != "snapshot_dropped" || d.Params["path"] == nil {
+			t.Errorf("a dropped note without a code or path: %+v", d)
+		}
+		paths[d.Params["path"].(string)] = true
+	}
+	for _, want := range []string{"players[0].lanes[0].creature", "players[0].lanes[1]", "players[0].hero", "turn"} {
+		if !paths[want] {
+			t.Errorf("nothing said about %s: %v", want, paths)
+		}
+	}
+
+	// this turn's tallies are written, so a position taken mid-turn keeps them
+	g3, _ := load(scenarioJSON())
+	g3.State.SpellsThisTurn, g3.State.Drawn, g3.State.CreatureDiscount = 2, [2]int{1, 0}, 1
+	g3.State.Played = []PlayedCard{{CardID: "Pig", Rainbow: true}, {CardID: "Grunt"}}
+	g3.State.Entered[0][2], g3.State.FreeCost, g3.State.FreeCostSet = 1, 1, true
+	g3.State.Lifesteal[1] = true
+	s3, d3, err := g3.Snapshot()
+	if err != nil || len(d3) != 0 {
+		t.Fatalf("%v %v", err, d3)
+	}
+	raw3, _ := json.Marshal(s3)
+	g4, err := load(string(raw3))
+	if err != nil {
+		t.Fatalf("%v\n%s", err, raw3)
+	}
+	a3, b3 := g3.State, g4.State
+	if a3.SpellsThisTurn != b3.SpellsThisTurn || a3.Drawn != b3.Drawn || a3.CreatureDiscount != b3.CreatureDiscount || a3.Entered != b3.Entered ||
+		a3.FreeCost != b3.FreeCost || a3.FreeCostSet != b3.FreeCostSet || a3.Lifesteal != b3.Lifesteal || len(b3.Played) != 2 || !b3.Played[0].Rainbow {
+		t.Errorf("the turn was not kept:\n%+v\n%+v", a3, b3)
+	}
+	refuses(t, "an unknown card played", strings.Replace(scenarioJSON(), `"players":`, `"turn":{"played":[{"card":"Nope"}]},"players":`, 1), "scenario_unknown_card", "turn.played[0].card")
+	refuses(t, "too many spells", strings.Replace(scenarioJSON(), `"players":`, `"turn":{"spells":500},"players":`, 1), "scenario_range", "turn.spells")
+
+	// only at a clean point
+	for name, mutate := range map[string]func(*State){
+		"a question open":       func(s *State) { s.Choice = &Choice{Player: 0, Kind: ChoiceDiscard, Count: 1} },
+		"the fight phase":       func(s *State) { s.Phase = PhaseFight },
+		"a card waiting":        func(s *State) { s.Pending = &Pending{} },
+		"the game over":         func(s *State) { s.Phase = PhaseOver },
+		"a Fight being settled": func(s *State) { s.Attacking = &Attack{} },
+	} {
+		h, _ := load(scenarioJSON())
+		mutate(&h.State)
+		if _, _, err := h.Snapshot(); err != ErrSnapshotNotNow {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// positionOf is what a player could see of a game, in a form two games can be compared by: no uids, zones by card.
+func positionOf(g *Game) string {
+	type lane struct {
+		Landscape string
+		FaceDown  bool
+		Frozen    bool
+		Creature  string
+		Building  string
+	}
+	type seat struct {
+		HP, Burn         int
+		Hero             string
+		Hand, Deck, Disc []string
+		Lanes            []lane
+	}
+	ids := func(l []Instance, sorted bool) []string {
+		out := []string{}
+		for _, in := range l {
+			out = append(out, in.CardID)
+		}
+		if sorted {
+			sort.Strings(out)
+		}
+		return out
+	}
+	var out struct {
+		Active  PlayerID
+		Actions int
+		Seats   []seat
+	}
+	out.Active, out.Actions = g.State.Active, g.State.ActionsLeft
+	for p := range g.State.Players {
+		pl := &g.State.Players[p]
+		s := seat{HP: pl.HP, Burn: pl.Burn, Hero: pl.Hero.CardID, Hand: ids(pl.Hand, true), Deck: ids(pl.Deck, false), Disc: ids(pl.Discard, true)}
+		for i, l := range pl.Lanes {
+			ln := lane{Landscape: string(l.Landscape), FaceDown: l.FaceDown, Frozen: l.Frozen}
+			if c := l.Creature; c != nil {
+				ln.Creature = fmt.Sprintf("%s d%d ex%v atk%d def%d burn%d tok%d gob%v under%v sh%v", c.CardID, c.Damage, c.Status != Ready,
+					g.atk(pos{PlayerID(p), i}), g.def(pos{PlayerID(p), i}), c.Burn, c.Tokens, ids(c.Gobbled, true), ids(c.Under, true), c.Shielded)
+			}
+			if l.Building != nil {
+				ln.Building = fmt.Sprintf("%s ex%v", l.Building.CardID, l.Building.Status != Ready)
+			}
+			s.Lanes = append(s.Lanes, ln)
+		}
+		out.Seats = append(out.Seats, s)
+	}
+	b, _ := json.Marshal(out)
+	return string(b)
 }

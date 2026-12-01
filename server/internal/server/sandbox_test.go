@@ -518,3 +518,75 @@ func TestSandboxExportRefusesWhatItCannotDoAndImportNamesTheFailingEntry(t *test
 		t.Error("a refused import made a room")
 	}
 }
+
+func TestSandboxExportPositionWritesTheGameNowAndRefusesAtAMessyPoint(t *testing.T) {
+	data, _ := os.ReadFile("../../../web/scenario/example.json")
+	h := newHarness(t, func(cfg *Config) { cfg.MaxSandboxesPerAddr = 20 })
+	a, b := h.dial(), h.dial()
+	h.createSandbox(a, string(data))
+	lastUpdate(a)
+	b.send(ClientMsg{Type: MsgJoinSandbox, Room: a.room})
+	b.expect(MsgJoined)
+	lastUpdate(b)
+	lastUpdate(a)
+	room := h.srv.room(a.room)
+	tabs := [2]*tc{a, b}
+
+	// at the start the position is the scenario's own, with nothing left out
+	a.send(ClientMsg{Type: MsgExportPosition})
+	m := a.expect(MsgPosition)
+	if m.Position == nil || len(m.Dropped) != 0 || len(m.Position.Players) != 2 {
+		t.Fatalf("position: %+v dropped %v", m.Position, m.Dropped)
+	}
+
+	// after play, a position taken at a clean point loads again to a game with the same cards in the same places
+	rng := rand.New(rand.NewPCG(2, 9))
+	taken := 0
+	for n := 0; n < 40 && taken < 3; n++ {
+		if !sandboxStep(t, tabs, rng, n) {
+			break
+		}
+		a.send(ClientMsg{Type: MsgExportPosition})
+		var got ServerMsg
+		for {
+			got = a.next()
+			if got.Type == MsgPosition || got.Type == MsgError {
+				break
+			}
+		}
+		if got.Type == MsgError {
+			if got.Code != ErrIllegal || got.Reason != "snapshot_not_now" {
+				t.Fatalf("a refusal: %s %s", got.Code, got.Reason)
+			}
+			continue
+		}
+		raw, _ := json.Marshal(got.Position)
+		c := h.dial()
+		c.send(ClientMsg{Type: MsgCreateSandbox, Scenario: raw})
+		c.expect(MsgJoined)
+		u := lastUpdate(c)
+		room.mu.Lock()
+		want := room.g.State
+		room.mu.Unlock()
+		for p := range want.Players {
+			if u.View.Players[p].HP != want.Players[p].HP || u.View.Players[p].DeckCount != len(want.Players[p].Deck) || u.View.Players[p].HandCount != len(want.Players[p].Hand) || len(u.View.Players[p].Discard) != len(want.Players[p].Discard) {
+				t.Errorf("seat %d of the position is not the game it was taken from", p)
+			}
+		}
+		if u.View.Active != int(want.Active) || u.View.ActionsLeft != want.ActionsLeft {
+			t.Errorf("turn %d/%d, actions %d/%d", u.View.Active, want.Active, u.View.ActionsLeft, want.ActionsLeft)
+		}
+		taken++
+	}
+	if taken == 0 {
+		t.Error("no position was taken at a clean point")
+	}
+
+	// a normal room cannot be asked
+	d := h.dial()
+	h.createVsBot(d, "finn")
+	d.send(ClientMsg{Type: MsgExportPosition})
+	if m := d.expect(MsgError); m.Code != ErrWrongRoomKind {
+		t.Errorf("position of a normal room: %s", m.Code)
+	}
+}

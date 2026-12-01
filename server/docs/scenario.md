@@ -20,6 +20,7 @@ g, err := engine.NewFromScenario(cat, engine.Config{}, s)   // *ScenarioError li
   "active": 0,                  // the seat whose turn it is (0 or 1); omitted: 0
   "actions": 2,                 // Actions that seat has left; omitted: 2
   "players": [ SEAT, SEAT ],    // exactly two
+  "turn": { ... },              // what has happened so far this turn (below); omitted: the start of the turn
   "goal": null                  // reserved for puzzles; ignored
 }
 ```
@@ -30,6 +31,7 @@ A **seat**:
 {
   "hero": "finn",               // a Hero card; omitted: no Hero
   "hp": 20,                     // 1 to 999; omitted: 25
+  "burn": 0,                    // burn tokens on the player; omitted: none
   "deck_list": [ { "card": "corn-dog", "count": 3 }, { "card": "the-pig" } ],   // the whole deck; count omitted: 1
   "hand": ["corn-dog"],         // cards, one entry per copy
   "deck": ["the-pig"],          // the draw pile, top first; omitted: filled (see below)
@@ -56,6 +58,10 @@ A **lane**:
   allowed (Landscapes get flipped in real games).
 
 ## The position
+
+*What has happened this turn* is `turn`, for a position written mid-turn (some cards care: +3 ATK if you played a Rainbow card this turn). Its fields are
+`spells`, `played` (`[{ "card": "pony", "rainbow": false }]`, in order), `drawn` and `returned` (one number per seat), `entered` (per seat and Lane),
+`creature_discount`, `free_cost`, `no_combat_damage` and `lifesteal` (per seat) and `left_burn`. Omit it and the turn has begun with none of that.
 
 The game starts in the **main phase at the start of the active seat's turn**, with nothing run: no draw, no burn tick, no
 upkeep and no start-of-turn trigger. What the scenario says is what is on the table; those things happen on the next turn.
@@ -85,6 +91,8 @@ once). The types are in `creatureEffects`:
 | `attack_token` | `count` (1 to 99) | attack tokens, +1 ATK each |
 | `gobble` | `cards` (Creatures with Gobble) | those cards are underneath it: it has their ATK and DEF too |
 | `stat_mod` | `atk`, `def` (-50 to 50) | a bonus or penalty that lasts while it is in play |
+| `under` | `cards` (Creatures) | those cards are underneath it (Carmel Camel): they are discarded when it leaves play |
+| `shielded` | | it cannot be targeted by the opponent or attacked until its controller's next turn starts |
 
 **Adding a type** (a new mechanic, for example frozen or Camel cards): add a struct in `scenario.go` with `check` (what is wrong
 with it, at its path) and `apply` (put it on the Creature), register it in `creatureEffects`, add a row above and a test.
@@ -133,7 +141,24 @@ A **recording** is a scenario and its log together, `{ "version": 1, "scenario":
 what an import takes, and what a bug report can attach. `Recording.Play` builds the game, `Upto(n)` cuts it after the first n entries (a fork point), and
 `DecodeRecording` reads one strictly. The scenario is kept as the JSON it came as. The messages are in [protocol.md](protocol.md#sandbox).
 
+## Writing a position: the snapshot
+
+`Game.Snapshot()` is the inverse of loading: it writes the game as it is now as a scenario, for a regression case or a bug report. It works at a **clean
+point** (the main phase, no question open, no card waiting to be played, no Fight being settled; `snapshot_not_now` otherwise). It writes the cards of every zone
+(every seat's hand and **the deck order**, so it is for a sandbox where both seats are one person), the deck list rebuilt from them, the Landscapes, each
+Creature's damage, exhaustion and effects, the Actions left, whose turn it is, and this turn's tallies.
+
+It is not exact, and says so: what a scenario has no place for is **left out and listed**, each as a problem with code `snapshot_dropped` and `params.path`.
+That is: a Creature's per-turn state (ATK and DEF bonuses for the turn, having changed Lanes, lost abilities, borrowed, offers, triggers already used, Landscapes it
+flipped), Buildings beyond the first in a Lane, a Landscape that goes back at the start of a turn, a Hero ability already used (this turn, or once a game), which
+cards in a hand are Rainbow this turn, a discount on replacing a Creature, and a card that belongs to the other seat's deck (a stolen Creature), which is written
+as the seat that has it. The seed is the game's, so the shuffles after it are not the ones the original game would have had: the position is kept, not the future.
+
+A property test (`snapshot_property_test.go`) plays random games of every playable deck and, at random clean points, writes a snapshot, loads it, and compares what a
+player can see: more than a thousand snapshots, every one loading to the same position (ATK and DEF included, except where the turn's tallies could not be kept), a
+little over half with nothing left out.
+
 ## Not here yet
 
-The sandbox room that plays a scenario is in [protocol.md](protocol.md#sandbox), and the page for it is above. Exporting a position
-(a snapshot of a running game as a new scenario), version stamps, and undo, fork, export and edits on the game screen are later steps of #40. A bot can be one of the players later without changing this format.
+The sandbox room that plays a scenario is in [protocol.md](protocol.md#sandbox), and the page for it is above. Version stamps, and undo, fork,
+export and edits on the game screen, are later steps of #40. A bot can be one of the players later without changing this format.

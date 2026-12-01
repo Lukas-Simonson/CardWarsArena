@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cardwars/internal/problem"
 	"encoding/json"
 
 	"cardwars/internal/engine"
@@ -20,11 +21,12 @@ const (
 	MsgPing   = "ping"
 
 	// Sandbox rooms (docs/protocol.md, "Sandbox"): a room that starts from a scenario, and only those accept these.
-	MsgCreateSandbox = "create_sandbox" // create a sandbox room from a scenario
-	MsgJoinSandbox   = "join_sandbox"   // take the second seat of a sandbox room by code
-	MsgEdit          = "edit"           // change the game without the rules (sandbox only)
-	MsgUndo          = "undo"           // take back the last action or edit (sandbox only)
-	MsgExport        = "export"         // ask for the game so far as a recording (sandbox only)
+	MsgCreateSandbox  = "create_sandbox"  // create a sandbox room from a scenario
+	MsgJoinSandbox    = "join_sandbox"    // take the second seat of a sandbox room by code
+	MsgEdit           = "edit"            // change the game without the rules (sandbox only)
+	MsgUndo           = "undo"            // take back the last action or edit (sandbox only)
+	MsgExport         = "export"          // ask for the game so far as a recording (sandbox only)
+	MsgExportPosition = "export_position" // ask for the position now as a new scenario (sandbox only)
 )
 
 // Server message types.
@@ -38,6 +40,7 @@ const (
 	MsgRoomClosed = "room_closed" // the room is gone
 	MsgPong       = "pong"
 	MsgExported   = "exported" // the recording asked for with export
+	MsgPosition   = "position" // the scenario asked for with export_position
 )
 
 // Error codes.
@@ -113,6 +116,10 @@ type ServerMsg struct {
 
 	// Export is the recording answering an export: the scenario as given, and the log.
 	Export *engine.Recording `json:"export,omitempty"`
+	// Position is the scenario answering an export_position, and Dropped (absent when there is none) what it could not write exactly (each a problem with
+	// code snapshot_dropped and params.path).
+	Position *engine.Scenario   `json:"position,omitempty"`
+	Dropped  []*problem.Problem `json:"dropped,omitempty"`
 
 	Seq int `json:"seq,omitempty"` // update: increases by one per change
 	// Log, on an update of a sandbox room, is how many actions and edits have been made since the scenario (what undo can take back).
