@@ -1,0 +1,96 @@
+{
+  "name": "Hot Shot puts a burn token on the Creature and hurts it",
+  "note": "From flame_test.go: TestABurnTokenHurtsAtOnceAndAgainAtTheStartOfTheTurn (the first half): a burn token, then 1 more damage.",
+  "scenario": {
+    "version": 1,
+    "seed": 1,
+    "players": [
+      {
+        "deck_list": [
+          {
+            "card": "hot-shot"
+          }
+        ],
+        "hero": "flame-princess",
+        "hand": [
+          "hot-shot"
+        ],
+        "lanes": [
+          {
+            "landscape": "lava_flats"
+          },
+          {
+            "landscape": "lava_flats"
+          },
+          {
+            "landscape": "lava_flats"
+          },
+          {
+            "landscape": "lava_flats"
+          }
+        ]
+      },
+      {
+        "deck_list": [
+          {
+            "card": "wall-of-ears",
+            "count": 3
+          }
+        ],
+        "hero": "finn",
+        "hand": [],
+        "lanes": [
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield",
+            "creature": {
+              "card": "wall-of-ears"
+            }
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "seat": 0,
+      "do": "play_card",
+      "card": "hot-shot",
+      "lane": 0,
+      "targets": [
+        [
+          {
+            "kind": "creature",
+            "player": 1,
+            "lane": 1
+          }
+        ]
+      ]
+    }
+  ],
+  "expect": {
+    "players": [
+      {},
+      {
+        "lanes": [
+          {},
+          {
+            "creature": {
+              "card": "wall-of-ears",
+              "burn": 1,
+              "damage": 2
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

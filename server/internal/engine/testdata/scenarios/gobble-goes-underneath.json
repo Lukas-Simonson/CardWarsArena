@@ -1,0 +1,132 @@
+{
+  "name": "A replaced Gobble Creature goes under the one that replaced it",
+  "note": "From fern_test.go: TestAReplacedGobbleCreatureGoesUnderTheOneThatReplacedIt.",
+  "scenario": {
+    "version": 1,
+    "seed": 1,
+    "actions": 6,
+    "players": [
+      {
+        "deck_list": [
+          {
+            "card": "adored-cobnoblin"
+          },
+          {
+            "card": "darling-cobnoblin"
+          },
+          {
+            "card": "rhinoceros"
+          }
+        ],
+        "hero": "fern",
+        "hand": [
+          "darling-cobnoblin",
+          "rhinoceros"
+        ],
+        "lanes": [
+          {
+            "landscape": "nice_lands",
+            "creature": {
+              "card": "adored-cobnoblin",
+              "damage": 1,
+              "effects": [
+                {
+                  "type": "attack_token",
+                  "count": 2
+                }
+              ]
+            }
+          },
+          {
+            "landscape": "nice_lands"
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          }
+        ]
+      },
+      {
+        "deck_list": [
+          {
+            "card": "wall-of-ears",
+            "count": 3
+          }
+        ],
+        "hero": "finn",
+        "hand": [],
+        "lanes": [
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "seat": 0,
+      "do": "play_card",
+      "card": "darling-cobnoblin",
+      "lane": 0,
+      "note": "Darling (2/3) replaces Adored (1/4, Gobble) with 1 damage and 2 attack tokens",
+      "expect": {
+        "players": [
+          {
+            "lanes": [
+              {
+                "creature": {
+                  "card": "darling-cobnoblin",
+                  "atk": 5,
+                  "def": 7,
+                  "damage": 1,
+                  "tokens": 2,
+                  "gobbled": [
+                    "adored-cobnoblin"
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "seat": 0,
+      "do": "play_card",
+      "card": "rhinoceros",
+      "lane": 0,
+      "note": "A Creature without Gobble discards all of what it replaces, with what lay underneath",
+      "expect": {
+        "players": [
+          {
+            "discard": [
+              "darling-cobnoblin",
+              "adored-cobnoblin"
+            ],
+            "lanes": [
+              {
+                "creature": {
+                  "card": "rhinoceros",
+                  "damage": 0,
+                  "gobbled": []
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

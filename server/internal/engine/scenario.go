@@ -229,6 +229,18 @@ type loader struct {
 	effects map[*ScenarioCreature][]creatureEffect
 }
 
+// newLoader is a loader for g, which knows the catalogue's names.
+func newLoader(g *Game) *loader {
+	l := &loader{g: g, byName: map[string][]string{}, effects: map[*ScenarioCreature][]creatureEffect{}}
+	for id, c := range g.cat {
+		k := strings.ToLower(c.Name)
+		l.byName[k] = append(l.byName[k], id)
+	}
+	l.listed = [2]map[string]int{{}, {}}
+	l.placed = [2]map[string]int{{}, {}}
+	return l
+}
+
 func (l *loader) bad(path, code, format string, args ...any) {
 	if len(l.errs) >= maxScenarioProblems {
 		return
@@ -300,13 +312,7 @@ func (l *loader) zone(seat PlayerID, refs []string, path string) []Instance {
 func NewFromScenario(cat card.Catalog, cfg Config, s *Scenario) (*Game, error) {
 	cfg.Seed, cfg.First = s.Seed, s.Active
 	g := &Game{cat: cat, cfg: cfg, rng: *newPCG(cfg.Seed)}
-	l := &loader{g: g, byName: map[string][]string{}, effects: map[*ScenarioCreature][]creatureEffect{}}
-	for id, c := range cat {
-		k := strings.ToLower(c.Name)
-		l.byName[k] = append(l.byName[k], id)
-	}
-	l.listed = [2]map[string]int{{}, {}}
-	l.placed = [2]map[string]int{{}, {}}
+	l := newLoader(g)
 
 	if s.Version != ScenarioVersion {
 		l.bad("version", "scenario_version", "version is %d; this server reads version %d", s.Version, ScenarioVersion, "value", s.Version, "supported", ScenarioVersion)

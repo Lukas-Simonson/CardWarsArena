@@ -1,0 +1,92 @@
+{
+  "name": "Whump costs less by the cost of the Creature it replaces",
+  "note": "From fern_test.go: TestWhumpCostsLessByTheCostOfWhatItReplaces.",
+  "scenario": {
+    "version": 1,
+    "seed": 1,
+    "actions": 2,
+    "players": [
+      {
+        "deck_list": [
+          {
+            "card": "gallant-armourdillo"
+          },
+          {
+            "card": "courageous-armourdillo"
+          }
+        ],
+        "hero": "fern",
+        "hand": [
+          "courageous-armourdillo"
+        ],
+        "lanes": [
+          {
+            "landscape": "nice_lands",
+            "creature": {
+              "card": "gallant-armourdillo"
+            }
+          },
+          {
+            "landscape": "nice_lands"
+          },
+          {
+            "landscape": "nice_lands"
+          },
+          {
+            "landscape": "nice_lands"
+          }
+        ]
+      },
+      {
+        "deck_list": [
+          {
+            "card": "wall-of-ears",
+            "count": 3
+          }
+        ],
+        "hero": "finn",
+        "hand": [],
+        "lanes": [
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "seat": 0,
+      "do": "play_card",
+      "card": "courageous-armourdillo",
+      "lane": 0,
+      "note": "cost 3, over a cost 2 Creature: 1 Action",
+      "expect": {
+        "actions_left": 1
+      }
+    }
+  ],
+  "expect": {
+    "players": [
+      {
+        "lanes": [
+          {
+            "creature": {
+              "card": "courageous-armourdillo",
+              "gobbled": []
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
