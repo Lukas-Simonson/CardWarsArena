@@ -134,7 +134,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		conn.CloseNow()
 	}()
 	go c.writer(ctx)
-	c.Send(ServerMsg{Type: MsgHello, Protocol: ProtocolVersion})
+	c.Send(ServerMsg{Type: MsgHello, Protocol: ProtocolVersion, DataVersion: s.dataVersion})
 
 	for {
 		typ, data, err := conn.Read(ctx)

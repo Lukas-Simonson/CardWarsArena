@@ -141,6 +141,24 @@ A **recording** is a scenario and its log together, `{ "version": 1, "scenario":
 what an import takes, and what a bug report can attach. `Recording.Play` builds the game, `Upto(n)` cuts it after the first n entries (a fork point), and
 `DecodeRecording` reads one strictly. The scenario is kept as the JSON it came as. The messages are in [protocol.md](protocol.md#sandbox).
 
+## Versions, stamps and renamed cards
+
+A card is its id, and the id is the slug of its name, so correcting a name changes it. Two things keep old scenarios working.
+
+- **Aliases.** `server/data/aliases.json` (`{ "old-id": "new-id" }`, starting empty) lists the ids cards used to have. When a card's id changes, add
+  the old one there. The loader tries an id, then an alias (saying so in a warning, once), then a unique name. An alias must point at a card that exists,
+  must not be the id of one that does, and must not point at another alias (a test checks the file).
+- **Stamps.** `card.Version` is a 12-character fingerprint of the card data (every card and its modelled rules, not the formatting of the files); the server
+  sends it in `hello` as `data_version`. A scenario may carry `data_version`, a position written by `Snapshot` does, and a recording carries `data_version` and
+  `end`, the `Game.Fingerprint()` of where its log ends (the cards in every zone, deck order, Landscapes, Creatures, HP and the turn, but no uids).
+
+A mismatch is **never an error**: the game is built and `Game.Warnings()` says what is off, each a problem with a code and params:
+`scenario_alias` (an old id), `scenario_data_version` (the scenario was made with other data), `recording_data_version` (the same, for a recording) and
+`recording_diverged` (the log applied but ends somewhere other than where it was recorded: the rules or data changed, so this is not the game that was played).
+A log entry that no longer applies is still an error naming the entry, now with `data_changed` when the data differs, which is the likely reason.
+The rules of a card can change behaviour without any error, which is why the fingerprint of where a recording ends is kept; and the scenario cases
+(`go test`) are what catch a card whose behaviour changed.
+
 ## Writing a position: the snapshot
 
 `Game.Snapshot()` is the inverse of loading: it writes the game as it is now as a scenario, for a regression case or a bug report. It works at a **clean

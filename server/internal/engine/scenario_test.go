@@ -665,3 +665,125 @@ func positionOf(g *Game) string {
 	b, _ := json.Marshal(out)
 	return string(b)
 }
+
+func warningCodes(g *Game) []string {
+	var out []string
+	for _, w := range g.Warnings() {
+		out = append(out, w.Code)
+	}
+	return out
+}
+
+func TestAnOldCardIdLoadsWithAWarningAndStampsAreChecked(t *testing.T) {
+	cat := scenarioCatalog()
+	loadWith := func(doc string, cfg Config) *Game {
+		t.Helper()
+		s, err := DecodeScenario([]byte(doc))
+		if err != nil {
+			t.Fatal(err)
+		}
+		g, err := NewFromScenario(cat, cfg, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return g
+	}
+	// an id the card used to have: loads, and says so once, however often it is used
+	old := strings.ReplaceAll(scenarioJSON(), `"Grunt"`, `"OldGrunt"`)
+	if _, err := load(old); err == nil {
+		t.Fatal("an id nobody knows loaded without an alias")
+	}
+	g := loadWith(old, Config{Aliases: map[string]string{"OldGrunt": "Grunt"}})
+	if codes := warningCodes(g); len(codes) != 1 || codes[0] != "scenario_alias" || g.State.Players[0].Hand[0].CardID != "Grunt" {
+		t.Errorf("warnings %v, hand %v", codes, g.State.Players[0].Hand)
+	}
+	if w := g.Warnings()[0]; w.Params["old"] != "OldGrunt" || w.Params["card"] != "Grunt" {
+		t.Errorf("params %v", w.Params)
+	}
+	// an alias that points nowhere is not followed
+	if _, err := NewFromScenario(cat, Config{Aliases: map[string]string{"OldGrunt": "Gone"}}, func() *Scenario { s, _ := DecodeScenario([]byte(old)); return s }()); err == nil {
+		t.Error("an alias to a missing card loaded")
+	}
+
+	// the card data a scenario was made with: a different version is a warning, never an error
+	stamped := strings.Replace(scenarioJSON(), `"version":1,`, `"version":1,"data_version":"aaaaaaaaaaaa",`, 1)
+	for name, c := range map[string]struct {
+		doc  string
+		cfg  Config
+		want int
+	}{
+		"the same version":     {stamped, Config{DataVersion: "aaaaaaaaaaaa"}, 0},
+		"another version":      {stamped, Config{DataVersion: "bbbbbbbbbbbb"}, 1},
+		"no stamp":             {scenarioJSON(), Config{DataVersion: "bbbbbbbbbbbb"}, 0},
+		"a server with no one": {stamped, Config{}, 0},
+	} {
+		if g := loadWith(c.doc, c.cfg); len(g.Warnings()) != c.want {
+			t.Errorf("%s: %v", name, g.Warnings())
+		}
+	}
+	if g := loadWith(stamped, Config{DataVersion: "bbbbbbbbbbbb"}); g.Warnings()[0].Code != "scenario_data_version" || g.Warnings()[0].Params["made"] != "aaaaaaaaaaaa" {
+		t.Errorf("%+v", g.Warnings()[0])
+	}
+}
+
+func TestFingerprintIsThePositionAndNotTheUids(t *testing.T) {
+	a, _ := load(scenarioJSON())
+	b, _ := load(scenarioJSON())
+	b.State.NextUID += 50 // other uids, same position
+	if a.Fingerprint() != b.Fingerprint() || len(a.Fingerprint()) != 12 {
+		t.Errorf("%s %s", a.Fingerprint(), b.Fingerprint())
+	}
+	before := a.Fingerprint()
+	for name, change := range map[string]func(*Game){
+		"hp":         func(g *Game) { g.State.Players[1].HP-- },
+		"damage":     func(g *Game) { g.State.Players[0].Lanes[0].Creature.Damage++ },
+		"hand":       func(g *Game) { g.State.Players[0].Hand = g.State.Players[0].Hand[1:] },
+		"deck order": func(g *Game) { d := g.State.Players[0].Deck; d[0], d[1] = d[1], d[0] },
+		"actions":    func(g *Game) { g.State.ActionsLeft-- },
+		"turn":       func(g *Game) { g.State.Active = 1 },
+		"tokens":     func(g *Game) { g.State.Players[0].Lanes[0].Creature.Tokens++ },
+	} {
+		g, _ := load(scenarioJSON())
+		change(g)
+		if g.Fingerprint() == before {
+			t.Errorf("a change of %s did not change the fingerprint", name)
+		}
+	}
+}
+
+func TestRecordingsSayWhenTheyMayNotReplayTheSame(t *testing.T) {
+	cat := scenarioCatalog()
+	cfg := Config{DataVersion: "now"}
+	s, _ := DecodeScenario([]byte(scenarioJSON()))
+	g, _ := NewFromScenario(cat, cfg, s)
+	uid := g.uid(t, 0, "Grunt")
+	log := []LogEntry{{Seat: 0, Action: &Action{Kind: ActPlayCard, Card: uid, Lane: 1}}}
+	if err := g.ApplyEntry(log[0]); err != nil {
+		t.Fatal(err)
+	}
+	rec := &Recording{Version: 1, DataVersion: "now", End: g.Fingerprint(), Scenario: json.RawMessage(scenarioJSON()), Log: log}
+
+	if g2, _, err := rec.Play(cat, cfg); err != nil || len(g2.Warnings()) != 0 {
+		t.Fatalf("a faithful replay: %v %v", err, g2.Warnings())
+	}
+	rec.End = "000000000000" // the rules changed: the log still applies, but ends elsewhere
+	g2, _, err := rec.Play(cat, cfg)
+	if err != nil || len(g2.Warnings()) != 1 || g2.Warnings()[0].Code != "recording_diverged" {
+		t.Errorf("a replay that ends elsewhere: %v %v", err, g2.Warnings())
+	}
+	rec.End, rec.DataVersion = "", "then"
+	if g3, _, _ := rec.Play(cat, cfg); len(g3.Warnings()) != 1 || g3.Warnings()[0].Code != "recording_data_version" {
+		t.Errorf("other data: %v", g3.Warnings())
+	}
+	// an entry that no longer applies says it may be because the data changed
+	rec.Log = append(rec.Log, LogEntry{Seat: 0, Action: &Action{Kind: ActPlayCard, Card: 9999}})
+	_, _, err = rec.Play(cat, cfg)
+	var re *ReplayError
+	if !errors.As(err, &re) || !re.DataChanged || re.Index != 1 {
+		t.Errorf("%v", err)
+	}
+	rec.DataVersion = "now"
+	if _, _, err = rec.Play(cat, cfg); !errors.As(err, &re) || re.DataChanged {
+		t.Errorf("with the same data it is not blamed on it: %v", err)
+	}
+}

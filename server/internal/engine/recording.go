@@ -3,6 +3,7 @@ package engine
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 
 	"cardwars/internal/card"
 	"cardwars/internal/problem"
@@ -16,9 +17,13 @@ const RecordingVersion = 1
 // fork starts from, and what an export hands out. The scenario is kept as the JSON it came as, so an export does not
 // reword it.
 type Recording struct {
-	Version  int             `json:"version"`
-	Scenario json.RawMessage `json:"scenario"`
-	Log      []LogEntry      `json:"log"`
+	Version int `json:"version"`
+	// DataVersion is the card data the game was played on, and End the Fingerprint of where it ended. Replaying under other
+	// data is a warning, and so is ending somewhere else: the rules may have changed since. Both are omitted when not known.
+	DataVersion string          `json:"data_version,omitempty"`
+	End         string          `json:"end,omitempty"`
+	Scenario    json.RawMessage `json:"scenario"`
+	Log         []LogEntry      `json:"log"`
 }
 
 // DecodeRecording reads a recording from JSON, strictly (unknown fields, trailing data and anything over
@@ -44,20 +49,35 @@ func (r *Recording) Upto(n int) (*Recording, error) {
 	if n < 0 || n > len(r.Log) {
 		return nil, problem.Newf("bad_at", "the log has %d entries, so there is no point %d", []any{len(r.Log), n}, "n", n, "entries", len(r.Log))
 	}
-	return &Recording{Version: r.Version, Scenario: r.Scenario, Log: append([]LogEntry(nil), r.Log[:n]...)}, nil
+	// End is not carried over: it is where the whole log ended, not where this part does (a caller that knows says so).
+	return &Recording{Version: r.Version, DataVersion: r.DataVersion, Scenario: r.Scenario, Log: append([]LogEntry(nil), r.Log[:n]...)}, nil
 }
 
 // Play builds the game a recording describes: its scenario, then its log. It also returns the decoded scenario, which
 // a room keeps to replay from. A refused scenario is a *ScenarioError and an entry that cannot be applied a *ReplayError
-// naming it.
+// naming it (with DataChanged set when the recording was made on other card data, the likely reason). The game's
+// Warnings say when the recording was made on other card data, or does not end where it was recorded.
 func (r *Recording) Play(cat card.Catalog, cfg Config) (*Game, *Scenario, error) {
 	sc, err := DecodeScenario(r.Scenario)
 	if err != nil {
 		return nil, nil, err
 	}
+	changed := r.DataVersion != "" && cfg.DataVersion != "" && r.DataVersion != cfg.DataVersion
 	g, err := Replay(cat, cfg, sc, r.Log)
 	if err != nil {
+		var re *ReplayError
+		if errors.As(err, &re) {
+			re.DataChanged = changed
+		}
 		return nil, nil, err
+	}
+	if changed {
+		g.warn(problem.Newf("recording_data_version", "this recording was made with card data version %s and this server has %s: it may not play out the same", []any{r.DataVersion, cfg.DataVersion}, "made", r.DataVersion, "now", cfg.DataVersion))
+	}
+	if r.End != "" {
+		if got := g.Fingerprint(); got != r.End {
+			g.warn(problem.Newf("recording_diverged", "replaying this recording does not end where it was recorded (%s, not %s): the rules or card data have changed since, so this is not the game that was played", []any{got, r.End}, "got", got, "recorded", r.End))
+		}
 	}
 	return g, sc, nil
 }
