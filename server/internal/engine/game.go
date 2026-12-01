@@ -29,6 +29,11 @@ type Config struct {
 	AllowUnimplemented bool
 	// SkipDeckRules disables the 40-card minimum and 3-copy limit (tests).
 	SkipDeckRules bool
+	// Aliases lets a scenario use the id a card used to have (see card.Aliases), and DataVersion is the version of the
+	// card data this game runs on (card.Version), which scenarios and recordings are stamped with and checked against.
+	// Both are only used to load scenarios and recordings.
+	Aliases     card.Aliases
+	DataVersion string
 }
 
 // Game is a game in progress. Mutate it only through Apply.
@@ -38,6 +43,9 @@ type Game struct {
 	cat card.Catalog
 	rng rand.PCG
 	cfg Config
+
+	// warnings are things a scenario or recording loaded with that are not wrong but worth saying (see Warnings).
+	warnings []*problem.Problem
 
 	milledCost   int // the cost of the card last milled, for Green Merman
 	milledSpells int // how many Spells the last mill discarded (Skeletal Hand)

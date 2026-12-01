@@ -38,8 +38,11 @@ const (
 
 // Scenario is the document. Fields are strict: an unknown one is refused, so a typo is not silently ignored.
 type Scenario struct {
-	Version int    `json:"version"`
-	Seed    uint64 `json:"seed,omitempty"` // shuffles and anything else random: the same scenario gives the same game
+	Version int `json:"version"`
+	// DataVersion is the version of the card data the scenario was made with (card.Version). Loading it under other data
+	// is a warning, not an error: the cards may behave differently. Omitted, it is not checked.
+	DataVersion string `json:"data_version,omitempty"`
+	Seed        uint64 `json:"seed,omitempty"` // shuffles and anything else random: the same scenario gives the same game
 	// Active is the seat whose turn it is (0 or 1). The game starts in the main phase of that turn, with no draw or
 	// start-of-turn effect run: what the scenario says is what is on the table.
 	Active PlayerID `json:"active,omitempty"`
@@ -280,11 +283,12 @@ type loader struct {
 	listed  [2]map[string]int   // the deck list: copies of each card
 	placed  [2]map[string]int   // cards put in a zone so far
 	effects map[*ScenarioCreature][]creatureEffect
+	aliased map[string]bool // aliases already warned about
 }
 
 // newLoader is a loader for g, which knows the catalogue's names.
 func newLoader(g *Game) *loader {
-	l := &loader{g: g, byName: map[string][]string{}, effects: map[*ScenarioCreature][]creatureEffect{}}
+	l := &loader{g: g, byName: map[string][]string{}, effects: map[*ScenarioCreature][]creatureEffect{}, aliased: map[string]bool{}}
 	for id, c := range g.cat {
 		k := strings.ToLower(c.Name)
 		l.byName[k] = append(l.byName[k], id)
@@ -315,10 +319,20 @@ func (l *loader) count(path string, n, lo, hi int) {
 	}
 }
 
-// resolve finds a card by id, or failing that by its name (when exactly one card has it).
+// resolve finds a card by id, or failing that by an id it used to have (card.Aliases, which is said once as a warning),
+// or failing that by its name (when exactly one card has it).
 func (l *loader) resolve(ref string) (string, *card.Card) {
 	if c, ok := l.g.cat[ref]; ok {
 		return ref, c
+	}
+	if now, ok := l.g.cfg.Aliases[ref]; ok {
+		if c, ok := l.g.cat[now]; ok {
+			if !l.aliased[ref] {
+				l.aliased[ref] = true
+				l.g.warn(problem.Newf("scenario_alias", "the card id %q is now %q: update the scenario", []any{ref, now}, "old", ref, "card", now))
+			}
+			return now, c
+		}
 	}
 	if ids := l.byName[strings.ToLower(strings.TrimSpace(ref))]; len(ids) == 1 {
 		return ids[0], l.g.cat[ids[0]]
@@ -395,6 +409,9 @@ func NewFromScenario(cat card.Catalog, cfg Config, s *Scenario) (*Game, error) {
 	}
 	if len(l.errs) > 0 {
 		return nil, l.refuse()
+	}
+	if s.DataVersion != "" && cfg.DataVersion != "" && s.DataVersion != cfg.DataVersion {
+		g.warn(problem.Newf("scenario_data_version", "this scenario was made with card data version %s and this server has %s: cards may behave differently", []any{s.DataVersion, cfg.DataVersion}, "made", s.DataVersion, "now", cfg.DataVersion))
 	}
 	return g, nil
 }

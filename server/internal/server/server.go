@@ -62,6 +62,8 @@ type Config struct {
 	// DisableSandbox turns off sandbox rooms (rooms that start from a scenario and accept edits). They are safe to
 	// leave on: nothing in one is counted and no normal room can become one.
 	DisableSandbox bool
+	// Aliases are the ids cards used to have (data/aliases.json, loaded from DataDir unless set); a scenario may use them.
+	Aliases card.Aliases
 	// MaxSandboxes caps sandbox rooms in all (default 100) and MaxSandboxesPerAddr per address (default 5).
 	MaxSandboxes        int
 	MaxSandboxesPerAddr int
@@ -76,6 +78,8 @@ type Server struct {
 
 	mu    sync.Mutex
 	rooms map[string]*Room
+	// dataVersion is the version of the card data (card.Version), which exports are stamped with.
+	dataVersion string
 	// sandboxes counts the sandbox rooms, in all and per address.
 	sandboxes       int
 	sandboxesByAddr map[string]int
@@ -89,6 +93,11 @@ func New(cfg Config) (*Server, error) {
 			return nil, err
 		}
 		cfg.Catalog = cat
+		if cfg.Aliases == nil {
+			if cfg.Aliases, err = card.LoadAliases(cfg.DataDir, cat); err != nil {
+				return nil, err
+			}
+		}
 		if cfg.Locales == nil {
 			if cfg.Locales, err = card.LoadLocales(cfg.DataDir); err != nil {
 				return nil, err
@@ -119,7 +128,7 @@ func New(cfg Config) (*Server, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.New(slog.NewTextHandler(discard{}, nil))
 	}
-	return &Server{cfg: cfg, cat: cfg.Catalog, decks: decks.Find(cfg.Catalog), log: cfg.Logger, rooms: map[string]*Room{}, sandboxesByAddr: map[string]int{}}, nil
+	return &Server{cfg: cfg, dataVersion: card.Version(cfg.Catalog), cat: cfg.Catalog, decks: decks.Find(cfg.Catalog), log: cfg.Logger, rooms: map[string]*Room{}, sandboxesByAddr: map[string]int{}}, nil
 }
 
 type discard struct{}
@@ -318,8 +327,10 @@ func (s *Server) createSandbox(sink Sink, user *store.User, addr string, m Clien
 		return nil, "", scenarioError(err)
 	}
 	// With a log the game is built by replaying it: an imported recording, or a fork. An entry that cannot be applied
-	// is named, and nothing is created.
-	g, err := engine.Replay(s.cat, s.sandboxConfig(), sc, m.Log)
+	// is named, and nothing is created. The recording's stamps (the card data it was made with and where it ended) are
+	// checked, and what is off is said as warnings, not refused.
+	rec := &engine.Recording{Version: engine.RecordingVersion, DataVersion: m.DataVersion, End: m.End, Scenario: m.Scenario, Log: m.Log}
+	g, _, err := rec.Play(s.cat, s.sandboxConfig())
 	if err != nil {
 		return nil, "", scenarioError(err)
 	}
@@ -346,7 +357,9 @@ func (s *Server) createSandbox(sink Sink, user *store.User, addr string, m Clien
 	s.mu.Unlock()
 
 	r.mu.Lock()
-	sink.Send(r.joinedMsg(0))
+	joined := r.joinedMsg(0)
+	joined.Warnings = g.Warnings()
+	sink.Send(joined)
 	r.broadcastLocked(nil)
 	r.mu.Unlock()
 	return r, host.token, nil
@@ -354,14 +367,18 @@ func (s *Server) createSandbox(sink Sink, user *store.User, addr string, m Clien
 
 // sandboxConfig is the rules switches of a sandbox game, which a replay must use again.
 func (s *Server) sandboxConfig() engine.Config {
-	return engine.Config{AllowUnimplemented: s.cfg.AllowUnmodelled}
+	return engine.Config{AllowUnimplemented: s.cfg.AllowUnmodelled, Aliases: s.cfg.Aliases, DataVersion: s.dataVersion}
 }
 
 // scenarioError reports a refused scenario or edit: the first problem is the reason, and params.problems has them all.
 func scenarioError(err error) error {
 	var re *engine.ReplayError
 	if errors.As(err, &re) {
-		return &roomError{ErrBadLog, problem.Newf("log_entry_failed", "log entry %d could not be applied: %v", []any{re.Index + 1, re.Err}, "index", re.Index, "detail", re.Err.Error())}
+		text := "log entry %d could not be applied: %v"
+		if re.DataChanged {
+			text += " (this recording was made with other card data, which is a likely reason)"
+		}
+		return &roomError{ErrBadLog, problem.Newf("log_entry_failed", text, []any{re.Index + 1, re.Err}, "index", re.Index, "detail", re.Err.Error(), "data_changed", re.DataChanged)}
 	}
 	var se *engine.ScenarioError
 	if !errors.As(err, &se) || len(se.Problems) == 0 {

@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"math/rand/v2"
 	"net/http"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/coder/websocket"
 
 	"cardwars/internal/engine"
 )
@@ -588,5 +591,103 @@ func TestSandboxExportPositionWritesTheGameNowAndRefusesAtAMessyPoint(t *testing
 	d.send(ClientMsg{Type: MsgExportPosition})
 	if m := d.expect(MsgError); m.Code != ErrWrongRoomKind {
 		t.Errorf("position of a normal room: %s", m.Code)
+	}
+}
+
+func TestExportsAreStampedAndImportsSayWhatIsOff(t *testing.T) {
+	data, _ := os.ReadFile("../../../web/scenario/example.json")
+	h := newHarness(t, func(cfg *Config) { cfg.MaxSandboxesPerAddr = 20 })
+	if v := h.srv.dataVersion; len(v) != 12 {
+		t.Fatalf("data version %q", v)
+	}
+	a, b := h.dial(), h.dial()
+	h.createSandbox(a, string(data))
+	lastUpdate(a)
+	b.send(ClientMsg{Type: MsgJoinSandbox, Room: a.room})
+	b.expect(MsgJoined)
+	lastUpdate(b)
+	lastUpdate(a)
+	room := h.srv.room(a.room)
+	states := playSandbox(t, h, [2]*tc{a, b}, room, 12)
+
+	// an export carries the data version and where it ends, also at a point in the middle
+	a.send(ClientMsg{Type: MsgExport})
+	rec := a.expect(MsgExported).Export
+	if rec.DataVersion != h.srv.dataVersion || len(rec.End) != 12 {
+		t.Fatalf("stamps: %q %q", rec.DataVersion, rec.End)
+	}
+	k := len(states) / 2
+	a.send(ClientMsg{Type: MsgExport, At: &k})
+	mid := a.expect(MsgExported).Export
+	if mid.End == rec.End || len(mid.End) != 12 {
+		t.Errorf("the middle of the game ends where the end does: %q", mid.End)
+	}
+
+	// importing a faithful recording says nothing; tampered stamps are warnings, and the game is still made
+	imp := func(mutate func(*ClientMsg)) ServerMsg {
+		c := h.dial()
+		m := ClientMsg{Type: MsgCreateSandbox, Scenario: rec.Scenario, Log: rec.Log, DataVersion: rec.DataVersion, End: rec.End}
+		mutate(&m)
+		c.send(m)
+		return c.expect(MsgJoined)
+	}
+	if j := imp(func(*ClientMsg) {}); len(j.Warnings) != 0 {
+		t.Errorf("a faithful import has warnings: %v", j.Warnings)
+	}
+	if j := imp(func(m *ClientMsg) { m.End = "000000000000" }); len(j.Warnings) != 1 || j.Warnings[0].Code != "recording_diverged" {
+		t.Errorf("a recording that ends elsewhere: %v", j.Warnings)
+	}
+	if j := imp(func(m *ClientMsg) { m.DataVersion = "aaaaaaaaaaaa" }); len(j.Warnings) != 1 || j.Warnings[0].Code != "recording_data_version" {
+		t.Errorf("other card data: %v", j.Warnings)
+	}
+	// a half recording (a fork point) is stamped with where it ends, so it is faithful too
+	c := h.dial()
+	c.send(ClientMsg{Type: MsgCreateSandbox, Scenario: mid.Scenario, Log: mid.Log, DataVersion: mid.DataVersion, End: mid.End})
+	if j := c.expect(MsgJoined); len(j.Warnings) != 0 {
+		t.Errorf("a fork at %d has warnings: %v", k, j.Warnings)
+	}
+	// an entry that fails on other card data says so
+	bad := append(append([]engine.LogEntry{}, rec.Log...), engine.LogEntry{Seat: 0, Action: &engine.Action{Kind: engine.ActPlayCard, Card: 99999}})
+	d := h.dial()
+	d.send(ClientMsg{Type: MsgCreateSandbox, Scenario: rec.Scenario, Log: bad, DataVersion: "aaaaaaaaaaaa"})
+	if m := d.expect(MsgError); m.Code != ErrBadLog || m.Params["data_changed"] != true {
+		t.Errorf("bad log on other data: %s %v", m.Code, m.Params)
+	}
+
+	// a position carries the data version, so a scenario made from it is checked the same way
+	a.send(ClientMsg{Type: MsgExportPosition})
+	var pos ServerMsg
+	for pos.Type != MsgPosition {
+		if pos = a.next(); pos.Type == MsgError {
+			break // not at a clean point: the stamp is tested by the engine
+		}
+	}
+	if pos.Type == MsgPosition && pos.Position.DataVersion != h.srv.dataVersion {
+		t.Errorf("position stamp %q", pos.Position.DataVersion)
+	}
+}
+
+func TestHelloSaysTheDataVersionAndAnAliasLoads(t *testing.T) {
+	h := newHarness(t, func(cfg *Config) { cfg.Aliases = map[string]string{"old-corn-dog": "corn-dog"} })
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	ws, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(h.ts.URL, "http")+"/ws", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.CloseNow()
+	_, first, err := ws.Read(ctx)
+	if err != nil || !strings.Contains(string(first), `"data_version":"`+h.srv.dataVersion+`"`) {
+		t.Errorf("hello: %s %v", first, err)
+	}
+	old := strings.Replace(sandboxScenario, `"hand":["corn-dog"]`, `"hand":["old-corn-dog"]`, 1)
+	a := h.dial()
+	a.send(ClientMsg{Type: MsgCreateSandbox, Scenario: json.RawMessage(old)})
+	j := a.expect(MsgJoined)
+	if len(j.Warnings) != 1 || j.Warnings[0].Code != "scenario_alias" {
+		t.Fatalf("warnings: %v", j.Warnings)
+	}
+	if u := lastUpdate(a); u.View.Players[0].Hand[0].CardID != "corn-dog" {
+		t.Errorf("hand: %v", u.View.Players[0].Hand)
 	}
 }

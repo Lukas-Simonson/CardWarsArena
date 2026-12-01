@@ -89,9 +89,13 @@ type ClientMsg struct {
 	Edit     *engine.Edit    `json:"edit,omitempty"` // edit
 	// Log is what was done since the scenario (create_sandbox): the game is built by replaying it, so a recording
 	// can be imported or forked. At (export) is how many log entries to keep: omitted, all of them.
-	Log    []engine.LogEntry `json:"log,omitempty"`
-	At     *int              `json:"at,omitempty"`
-	Action *engine.Action    `json:"action,omitempty"` // action
+	Log []engine.LogEntry `json:"log,omitempty"`
+	At  *int              `json:"at,omitempty"`
+	// DataVersion and End are a recording's stamps (create_sandbox with a log): the card data it was made with and where it
+	// ended. A mismatch is a warning on joined.
+	DataVersion string         `json:"data_version,omitempty"`
+	End         string         `json:"end,omitempty"`
+	Action      *engine.Action `json:"action,omitempty"` // action
 	// Seq is the update seq the action was chosen from. If the game has moved
 	// on since, the server rejects the action as stale instead of applying it
 	// to a different position. Optional but strongly recommended.
@@ -103,6 +107,11 @@ type ServerMsg struct {
 	Type string `json:"type"`
 
 	Protocol int `json:"protocol,omitempty"` // hello
+	// DataVersion is the version of the card data the server runs on (hello), which scenarios and recordings are stamped with.
+	DataVersion string `json:"data_version,omitempty"`
+	// Warnings, on joined after create_sandbox, are what loading the scenario or recording had to say that is not an error:
+	// a renamed card id, other card data, a replay that does not end where it was recorded. Each is a problem.
+	Warnings []*problem.Problem `json:"warnings,omitempty"`
 
 	Room  string `json:"room,omitempty"`  // joined, waiting
 	Seat  *int   `json:"seat,omitempty"`  // joined: 0 or 1

@@ -319,6 +319,11 @@ that cannot be applied refuses the whole thing with an error `bad_log` (reason `
 creates nothing. **Fork** is an export at a point followed by an import of that: the new room continues from there and the original is untouched. A
 recording is sent in one message, so one over 64 KiB cannot be imported. The recording's JSON is in `engine.Recording` (`recording.go`).
 
+`hello` carries `data_version`, the version of the card data the server runs on. An export is stamped with it (`data_version`) and with `end`, the fingerprint of where
+the log ends; an import (`create_sandbox` with a `log`) takes them back as `data_version` and `end`. A mismatch is not an error: `joined` carries `warnings`, a list of
+problems (`scenario_alias`, `scenario_data_version`, `recording_data_version`, `recording_diverged`; see [scenario.md](scenario.md#versions-stamps-and-renamed-cards)), and the
+game is made anyway. An entry that cannot be applied is `bad_log` as before, with `params.data_changed` when the recording was made on other card data.
+
 `joined` carries `"sandbox": true`. Each seat is sent its own view, as always: a seat does not see the other's hand.
 
 A scenario that is refused is answered with an `error` of code `bad_scenario`, `reason` the code of the first problem (see the table

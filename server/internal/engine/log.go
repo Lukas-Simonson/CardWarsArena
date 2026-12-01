@@ -37,6 +37,8 @@ func (g *Game) ApplyEntry(e LogEntry) error {
 type ReplayError struct {
 	Index int // 0-based position in the log
 	Err   error
+	// DataChanged is set (by Recording.Play) when the recording was made on other card data: a likely reason for the failure.
+	DataChanged bool
 }
 
 func (e *ReplayError) Error() string {

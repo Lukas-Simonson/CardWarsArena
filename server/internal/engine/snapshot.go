@@ -35,7 +35,7 @@ func (g *Game) Snapshot() (*Scenario, []*problem.Problem, error) {
 		drop("actions", "%d Actions left is more than a scenario can say: written as %d", actions, maxActions)
 		actions = maxActions
 	}
-	s := &Scenario{Version: ScenarioVersion, Seed: g.cfg.Seed, Active: st.Active, Actions: &actions}
+	s := &Scenario{Version: ScenarioVersion, DataVersion: g.cfg.DataVersion, Seed: g.cfg.Seed, Active: st.Active, Actions: &actions}
 	for p := range st.Players {
 		s.Players = append(s.Players, g.snapshotSeat(PlayerID(p), fmt.Sprintf("players[%d]", p), drop))
 	}

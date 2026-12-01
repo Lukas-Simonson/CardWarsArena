@@ -287,14 +287,23 @@ func (r *Room) export(token string, at *int) error {
 	if !ok {
 		return fail(ErrBadToken, "unknown token for this room")
 	}
-	rec := &engine.Recording{Version: engine.RecordingVersion, Scenario: r.scenarioRaw, Log: r.log}
+	rec := &engine.Recording{Version: engine.RecordingVersion, DataVersion: r.srv.dataVersion, Scenario: r.scenarioRaw, Log: r.log}
+	end := r.g.Fingerprint()
 	if at != nil {
 		var err error
 		if rec, err = rec.Upto(*at); err != nil {
 			return failBecause(ErrIllegal, err)
 		}
+		if *at != len(r.log) { // where the game was after that many entries: built again to say
+			g, _, err := rec.Play(r.srv.cat, r.srv.sandboxConfig())
+			if err != nil {
+				return failBecause(ErrIllegal, problem.New("export_failed", "the game could not be rebuilt to that point: "+err.Error()))
+			}
+			end = g.Fingerprint()
+		}
 	}
-	rec = &engine.Recording{Version: rec.Version, Scenario: rec.Scenario, Log: append([]engine.LogEntry{}, rec.Log...)} // a copy, and [] not null
+	// a copy, and [] not null; End is where the log ends
+	rec = &engine.Recording{Version: rec.Version, DataVersion: rec.DataVersion, End: end, Scenario: rec.Scenario, Log: append([]engine.LogEntry{}, rec.Log...)}
 	r.seats[i].sink.Send(ServerMsg{Type: MsgExported, Export: rec})
 	return nil
 }
