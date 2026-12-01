@@ -110,7 +110,16 @@ A scenario is refused whole: nothing is partly loaded. A `*ScenarioError` lists 
 | `scenario_exhausted` | `exhausted_by` without `exhausted`, or an unknown value (a Building has no `exhausted_by`) |
 | `scenario_dead_creature` | a Creature whose damage is at or above its DEF (it would be destroyed as the game starts) |
 
+## Trying one: the `/scenario` page
+
+Open `/scenario` on the web client (not linked from the game; `node serve.mjs` in `web/` serves it for development, with the
+game server on :8080). Paste a scenario, press **Start** (or **Load an example**), and the first seat is yours. The page
+shows a link with `?sandbox=CODE`: open it in a **second tab** to play the other seat. **Play the first seat here** carries
+this tab on to the game, where a "Sandbox CODE" chip marks the room. A refused scenario is listed under the box, one line per
+problem with its path. The messages behind it are in [protocol.md](protocol.md#sandbox); the page's code is in `web/scenario/`,
+and `web/scenario/example.json` is checked by a test to stay loadable.
+
 ## Not here yet
 
-The sandbox room that plays a scenario is in [protocol.md](protocol.md#sandbox). The `/scenario` page, export of a running game, the
-action log and undo are later steps of #40. A bot can be one of the players later without changing this format.
+The sandbox room that plays a scenario is in [protocol.md](protocol.md#sandbox), and the page for it is above. Export of a running
+game, the action log, undo, and edits from the game screen are later steps of #40. A bot can be one of the players later without changing this format.

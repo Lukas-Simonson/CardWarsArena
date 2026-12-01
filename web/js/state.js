@@ -7,7 +7,7 @@ export const LOG_LIMIT = 2000; // lines kept for the panel and for copying the g
 export function initialState() {
   return {
     status: "closed",      // connection: closed | connecting | open | reconnecting
-    session: null,         // { room, token, seat, vsBot } once seated
+    session: null,         // { room, token, seat, vsBot, sandbox } once seated
     waiting: false,        // room created, no opponent yet
     names: [],             // seat display names
     avatars: [],           // seat picture addresses, "" for a guest or the bot
@@ -63,7 +63,7 @@ export function reduce(state, msg, cards = {}) {
       const sameRoom = state.session?.room === msg.room;
       return {
         ...(sameRoom ? state : leave(state)),
-        session: { room: msg.room, token: msg.token, seat: msg.seat, vsBot: !!msg.vs_bot },
+        session: { room: msg.room, token: msg.token, seat: msg.seat, vsBot: !!msg.vs_bot, sandbox: !!msg.sandbox },
         names: msg.names ?? state.names,
         avatars: msg.avatars ?? state.avatars,
         error: null,
