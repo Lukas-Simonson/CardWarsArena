@@ -16,7 +16,7 @@
 <main>
   <header>
     <h1 class="h">Scenario sandbox</h1>
-    <p class="intro">Paste a scenario (a position written as JSON) to start a game from it with the real rules. You play the first
+    <p class="intro">Paste a scenario (a position written as JSON), or a game you exported, to start a game from it with the real rules. You play the first
       seat here; open the link it gives you in a second tab to play the other. Nothing in a sandbox is counted.
       The format is in <code>server/docs/scenario.md</code>.</p>
   </header>
@@ -34,6 +34,7 @@
 
   <section class="parch" id="made" hidden>
     <h2 class="h2">Room <span id="room" class="code"></span></h2>
+    <div id="notes" class="notes"></div>
     <p>You are in the first seat. Open this link in a <b>second tab</b> to play the other seat:</p>
     <p><input id="link" readonly aria-label="Link for the second tab"> <button type="button" id="copy" class="btn-steel small">Copy</button></p>
     <div class="row">
