@@ -5,6 +5,8 @@ import { sandboxCode, joinSandbox, seatLink, gameLink, onConnectMessage } from "
 test("a sandbox code is read from the link, upper-cased, and only if it can be a room code", () => {
   assert.equal(sandboxCode("?sandbox=abcd"), "ABCD");
   assert.equal(sandboxCode("?x=1&sandbox=%20K7mq "), "K7MQ");
+  // a browser that adds a "/" after what was pasted
+  for (const slashed of ["?sandbox=ABCD/", "?sandbox=/abcd", "?sandbox=abcd/&server=http%3A%2F%2Fx", "?sandbox=%20ABCD%2F "]) assert.equal(sandboxCode(slashed), "ABCD", slashed);
   for (const bad of ["", "?sandbox=", "?sandbox=ABC", "?sandbox=ABCDE", "?sandbox=AB0D", "?sandbox=ABIO", "?sandbox=<b>", "?room=ABCD"]) {
     assert.equal(sandboxCode(bad), "", bad);
   }

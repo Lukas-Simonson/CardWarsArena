@@ -5,10 +5,14 @@
 /** Room codes are four letters and digits, without the look-alikes (server/internal/server/ids.go). */
 const CODE = /^[A-HJ-NP-Z2-9]{4}$/;
 
-/** The room code in a link's query (?sandbox=ABCD), upper-cased, or "" when there is none or it cannot be one. */
+/**
+ * The room code in a link's query (?sandbox=ABCD), upper-cased, or "" when there is none or it cannot be one. A browser
+ * may add a "/" after what was pasted (Zen and Firefox have been seen to), so anything that is not a letter or a digit
+ * at either end is ignored.
+ */
 export function sandboxCode(search) {
   const raw = new URLSearchParams(search).get("sandbox") ?? "";
-  const code = raw.trim().toUpperCase();
+  const code = raw.toUpperCase().replace(/^[^A-Z0-9]+|[^A-Z0-9]+$/g, "");
   return CODE.test(code) ? code : "";
 }
 
