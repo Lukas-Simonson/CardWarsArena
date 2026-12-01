@@ -20,7 +20,7 @@ func scenarioCatalog() card.Catalog {
 const seatJSON = `{"hero":"Hero Guy","hp":20,
  "deck_list":[{"card":"Grunt","count":3},{"card":"Brute","count":2},{"card":"Pig","count":2},{"card":"Hut"},{"card":"Fizzle"},{"card":"Gulper","count":2}],
  "hand":["Grunt","Fizzle"],"discard":["Pig"],
- "lanes":[{"landscape":"cornfield","creature":{"card":"Brute","damage":1,"effects":[{"type":"burn_token","count":2},{"type":"attack_token","count":1},{"type":"gobble","cards":["Gulper"]},{"type":"stat_mod","def":1}]},"building":{"card":"Hut"}},
+ "lanes":[{"landscape":"cornfield","creature":{"card":"Brute","damage":1,"exhausted":true,"effects":[{"type":"burn_token","count":2},{"type":"attack_token","count":1},{"type":"gobble","cards":["Gulper"]},{"type":"stat_mod","def":1}]},"building":{"card":"Hut"}},
           {"landscape":"cornfield"},{"landscape":"sandy_lands"},{"landscape":"cornfield","frozen":true}]}`
 
 const otherJSON = `{"deck_list":[{"card":"Wall","count":3}],"hand":["Wall"],
@@ -61,6 +61,9 @@ func TestScenarioLoadsAPosition(t *testing.T) {
 	// ATK 4 + 1 token + Gulper's 1; DEF 5 + 1 + Gulper's 2
 	if g.atk(pos{0, 0}) != 6 || g.def(pos{0, 0}) != 8 {
 		t.Errorf("atk %d def %d", g.atk(pos{0, 0}), g.def(pos{0, 0}))
+	}
+	if c.Status != Flooped {
+		t.Errorf("an exhausted Creature is Flooped by default, not %s", c.Status)
 	}
 	if p.Lanes[0].Building == nil || p.Lanes[2].Landscape != card.SandyLands || !p.Lanes[3].Frozen {
 		t.Errorf("lanes: %+v", p.Lanes)
@@ -118,6 +121,32 @@ func TestScenarioPlaysOnWithTheRealRules(t *testing.T) {
 		t.Errorf("actions left %d", g.State.ActionsLeft)
 	}
 	g.mustFail(t, 1, Action{Kind: ActEndMain}, ErrNotYourTurn)
+}
+
+func TestScenarioExhausted(t *testing.T) {
+	status := func(creature, building string) (Status, Status) {
+		doc := strings.Replace(strings.Replace(scenarioJSON(), `"exhausted":true,`, ``, 1), `"damage":1,`, `"damage":1,`+creature, 1)
+		doc = strings.Replace(doc, `"building":{"card":"Hut"}`, `"building":{"card":"Hut"`+building+`}`, 1)
+		g, err := load(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		l := g.State.Players[0].Lanes[0]
+		return l.Creature.Status, l.Building.Status
+	}
+	for _, c := range []struct {
+		creature, building string
+		wantC, wantB       Status
+	}{
+		{`"exhausted":false,`, ``, Ready, Ready},
+		{`"exhausted":true,"exhausted_by":"fight",`, `,"exhausted":true`, Fought, Flooped},
+		{`"exhausted":true,"exhausted_by":"floop",`, ``, Flooped, Ready},
+	} {
+		gc, gb := status(c.creature, c.building)
+		if gc != c.wantC || gb != c.wantB {
+			t.Errorf("%s %s: creature %s building %s", c.creature, c.building, gc, gb)
+		}
+	}
 }
 
 func TestScenarioSettings(t *testing.T) {
@@ -195,6 +224,10 @@ func TestScenarioRefusesWhatIsWrong(t *testing.T) {
 		{"too many actions", swap(`"active":0`, `"active":0,"actions":99`), "scenario_range", "actions"},
 		{"hp below 1", swap(`"hp":20`, `"hp":-3`), "scenario_range", "players[0].hp"},
 		{"three lanes", swap(`,{"landscape":"cornfield","frozen":true}`, ``), "scenario_lanes", "players[0].lanes"},
+		{"exhausted_by without exhausted", swap(`"exhausted":true,`, `"exhausted_by":"fight",`), "scenario_exhausted", "creature.exhausted_by"},
+		{"an unknown way of being exhausted", swap(`"exhausted":true,`, `"exhausted":true,"exhausted_by":"nap",`), "scenario_exhausted", "creature.exhausted_by"},
+		{"a Building that Fought", swap(`"building":{"card":"Hut"}`, `"building":{"card":"Hut","exhausted":true,"exhausted_by":"fight"}`), "scenario_bad_json", "exhausted_by"},
+		{"the old flooped field", swap(`"exhausted":true,`, `"flooped":true,`), "scenario_bad_json", "flooped"},
 		{"an unknown Landscape", swap(`"sandy_lands"`, `"mud"`), "scenario_landscape", "players[0].lanes[2].landscape"},
 		{"a rainbow Landscape", swap(`"sandy_lands"`, `"rainbow"`), "scenario_landscape", "lanes[2]"},
 		{"an unknown card", swap(`"hand":["Grunt","Fizzle"]`, `"hand":["Grunt","Nope"]`), "scenario_unknown_card", "players[0].hand[1]"},

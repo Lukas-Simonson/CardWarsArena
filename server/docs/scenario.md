@@ -42,12 +42,14 @@ A **lane**:
 
 ```jsonc
 { "landscape": "cornfield", "face_down": false, "frozen": false,
-  "creature": { "card": "the-pig", "damage": 1, "flooped": false, "effects": [ { "type": "burn_token", "count": 2 } ] },
-  "building": { "card": "blood-fortress", "flooped": false } }
+  "creature": { "card": "the-pig", "damage": 1, "exhausted": false, "effects": [ { "type": "burn_token", "count": 2 } ] },
+  "building": { "card": "blood-fortress", "exhausted": false } }
 ```
 
 - A card is its **id** (`corn-dog`). If there is no such id, the loader tries the **name** (`"Corn Dog"`, any case) when exactly
   one card has it. There is no alias table yet; it is added when a card is first renamed.
+- **`exhausted`** is true for a Creature or Building that is not Ready, for whatever reason. A Creature is then Flooped; add
+  `"exhausted_by": "fight"` for one that Fought (a few cards care which; a Building can only be Flooped). Omitted, it is Ready.
 - A Creature's **ATK and DEF are never stored**: they are worked out from the card, its tokens and the effects around it, so a
   card fix applies to old scenarios. To change them on purpose, use a `stat_mod` effect.
 - Landscape types are those of the card data (`cornfield`, `blue_plains`, ...). A Creature on a Landscape that does not match is
@@ -105,6 +107,7 @@ A scenario is refused whole: nothing is partly loaded. A `*ScenarioError` lists 
 | `scenario_unknown_card`, `scenario_wrong_type`, `scenario_hero_in_zone`, `scenario_unmodelled` | a card that does not exist, is the wrong type for its place (a Spell as a Creature), is a Hero in a zone, or has rules text the engine does not run |
 | `scenario_effect`, `scenario_empty`, `scenario_not_gobble` | an unknown or repeated effect type, a misspelt field, an effect with nothing in it, a Gobbled card without Gobble |
 | `scenario_too_many_copies`, `scenario_not_in_deck`, `scenario_over_deck`, `scenario_under_deck` | the deck list breaks the copy limit, or the zones do not add up to it |
+| `scenario_exhausted` | `exhausted_by` without `exhausted`, or an unknown value (a Building has no `exhausted_by`) |
 | `scenario_dead_creature` | a Creature whose damage is at or above its DEF (it would be destroyed as the game starts) |
 
 ## Not here yet

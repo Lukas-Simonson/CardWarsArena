@@ -17,7 +17,7 @@ import (
 // whose turn it is. NewFromScenario turns it into a Game, or refuses it whole and says where it is wrong. The format
 // is documented in docs/scenario.md; the decisions behind it are on issue #40.
 //
-// It is built to grow: a Creature is its card, its damage and whether it is flooped, plus a list of typed effects
+// It is built to grow: a Creature is its card, its damage and whether it is exhausted, plus a list of typed effects
 // (burn tokens, attack tokens, Gobbled cards...). A new mechanic is one more effect type, and every older scenario
 // keeps loading.
 
@@ -80,16 +80,19 @@ type ScenarioLane struct {
 
 // ScenarioCreature is a Creature in play. Its ATK and DEF are never stored: they are worked out from the card.
 type ScenarioCreature struct {
-	Card    string            `json:"card"`
-	Damage  int               `json:"damage,omitempty"`
-	Flooped bool              `json:"flooped,omitempty"`
-	Effects []json.RawMessage `json:"effects,omitempty"` // { "type": "...", ... }, see creatureEffects
+	Card   string `json:"card"`
+	Damage int    `json:"damage,omitempty"`
+	// Exhausted means it is not Ready. It is Flooped unless ExhaustedBy says it Fought ("floop" or "fight"), because a
+	// few cards care which.
+	Exhausted   bool              `json:"exhausted,omitempty"`
+	ExhaustedBy string            `json:"exhausted_by,omitempty"`
+	Effects     []json.RawMessage `json:"effects,omitempty"` // { "type": "...", ... }, see creatureEffects
 }
 
 // ScenarioBuilding is a Building in play.
 type ScenarioBuilding struct {
-	Card    string `json:"card"`
-	Flooped bool   `json:"flooped,omitempty"`
+	Card      string `json:"card"`
+	Exhausted bool   `json:"exhausted,omitempty"` // a Building can only be Flooped
 }
 
 // ScenarioError is a scenario that was refused: every problem found, each with the path to it in the document.
@@ -417,7 +420,7 @@ func (l *loader) lane(p PlayerID, i int, s *ScenarioLane, path string) {
 
 	if b := s.Building; b != nil {
 		if id, c := l.place(p, b.Card, path+".building.card", card.Building); c != nil {
-			dst.Building = &Building{Instance: g.newInstance(id, p), Status: statusOf(b.Flooped)}
+			dst.Building = &Building{Instance: g.newInstance(id, p), Status: l.status(path+".building", b.Exhausted, "")}
 		}
 	}
 	cr := s.Creature
@@ -430,7 +433,7 @@ func (l *loader) lane(p PlayerID, i int, s *ScenarioLane, path string) {
 		return
 	}
 	l.count(cp+".damage", cr.Damage, 0, 9999)
-	creature := &Creature{Instance: g.newInstance(id, p), Damage: cr.Damage, Status: statusOf(cr.Flooped)}
+	creature := &Creature{Instance: g.newInstance(id, p), Damage: cr.Damage, Status: l.status(cp, cr.Exhausted, cr.ExhaustedBy)}
 
 	seen := map[string]bool{}
 	for k, raw := range cr.Effects {
@@ -465,11 +468,20 @@ func (l *loader) lane(p PlayerID, i int, s *ScenarioLane, path string) {
 	dst.Creature = creature
 }
 
-func statusOf(flooped bool) Status {
-	if flooped {
-		return Flooped
+// status is the Status a card starts in: Ready, or exhausted (Flooped, or Fought when by says "fight"; a Building has no
+// by, since it can only be Flooped). by without exhausted is an error, since it would be ignored.
+func (l *loader) status(path string, exhausted bool, by string) Status {
+	switch {
+	case !exhausted && by != "":
+		l.bad(path+".exhausted_by", "scenario_exhausted", "exhausted_by is only for an exhausted card: set exhausted to true")
+	case by != "" && by != "floop" && by != "fight":
+		l.bad(path+".exhausted_by", "scenario_exhausted", "exhausted_by is \"floop\" or \"fight\", not %q", by, "value", by)
+	case !exhausted:
+		return Ready
+	case by == "fight":
+		return Fought
 	}
-	return Ready
+	return Flooped
 }
 
 // reconcile checks every card of seat p against the deck list, and fills an omitted deck with what is left. The
