@@ -1,0 +1,116 @@
+# Scenarios
+
+A **scenario** is a position to start a game from, written as JSON: both seats' decks, hands, Lanes and Creatures, and
+whose turn it is. `engine.NewFromScenario` (`server/internal/engine/scenario.go`) turns one into a game with the real rules,
+or refuses it whole and says where it is wrong. It is for testing a card or the UI, reproducing a bug, and (later) trying a
+deck. The sandbox room and the `/scenario` page that use it are tracked in [#40](https://github.com/Lukas-Simonson/CardWarsArena/issues/40);
+this document is the format.
+
+```go
+s, err := engine.DecodeScenario(data)        // strict JSON: unknown fields, trailing data and over 256 KiB are refused
+g, err := engine.NewFromScenario(cat, engine.Config{}, s)   // *ScenarioError lists every problem, each with a path
+```
+
+## The document
+
+```jsonc
+{
+  "version": 1,
+  "seed": 7,                    // shuffles and anything random: the same scenario gives the same game
+  "active": 0,                  // the seat whose turn it is (0 or 1); omitted: 0
+  "actions": 2,                 // Actions that seat has left; omitted: 2
+  "players": [ SEAT, SEAT ],    // exactly two
+  "goal": null                  // reserved for puzzles; ignored
+}
+```
+
+A **seat**:
+
+```jsonc
+{
+  "hero": "finn",               // a Hero card; omitted: no Hero
+  "hp": 20,                     // 1 to 999; omitted: 25
+  "deck_list": [ { "card": "corn-dog", "count": 3 }, { "card": "the-pig" } ],   // the whole deck; count omitted: 1
+  "hand": ["corn-dog"],         // cards, one entry per copy
+  "deck": ["the-pig"],          // the draw pile, top first; omitted: filled (see below)
+  "discard": [],                // omitted: empty
+  "lanes": [ LANE, LANE, LANE, LANE ]    // exactly four
+}
+```
+
+A **lane**:
+
+```jsonc
+{ "landscape": "cornfield", "face_down": false, "frozen": false,
+  "creature": { "card": "the-pig", "damage": 1, "exhausted": false, "effects": [ { "type": "burn_token", "count": 2 } ] },
+  "building": { "card": "blood-fortress", "exhausted": false } }
+```
+
+- A card is its **id** (`corn-dog`). If there is no such id, the loader tries the **name** (`"Corn Dog"`, any case) when exactly
+  one card has it. There is no alias table yet; it is added when a card is first renamed.
+- **`exhausted`** is true for a Creature or Building that is not Ready, for whatever reason. A Creature is then Flooped; add
+  `"exhausted_by": "fight"` for one that Fought (a few cards care which; a Building can only be Flooped). Omitted, it is Ready.
+- A Creature's **ATK and DEF are never stored**: they are worked out from the card, its tokens and the effects around it, so a
+  card fix applies to old scenarios. To change them on purpose, use a `stat_mod` effect.
+- Landscape types are those of the card data (`cornfield`, `blue_plains`, ...). A Creature on a Landscape that does not match is
+  allowed (Landscapes get flipped in real games).
+
+## The position
+
+The game starts in the **main phase at the start of the active seat's turn**, with nothing run: no draw, no burn tick, no
+upkeep and no start-of-turn trigger. What the scenario says is what is on the table; those things happen on the next turn.
+There is no mulligan. A scenario cannot start with a question open, mid-attack or mid-effect.
+
+## The deck list is the source of truth
+
+Every card of a seat, in every zone (hand, deck, discard pile, Creatures and Buildings in Lanes, and Gobbled cards), must come
+from that seat's `deck_list`:
+
+- a card that is not in the list is refused, and so is one in more places than the list has copies;
+- if `deck` is **omitted**, it is filled with exactly what is left of the list, shuffled by the seed, so the totals match;
+- if `deck` is **given**, the total of all zones must equal the list (the error says which cards are over or missing);
+- a Hero is set with `hero`, never in the list or a zone;
+- the copy limit (3) applies to the list; there is no minimum size. `Config.SkipDeckRules` lifts the limit for tests.
+
+To try a card that is not in a deck, add it to the deck list.
+
+## Effects on a Creature
+
+`effects` is a list of objects, each with a `type` and that type's fields (unknown fields are refused, and a type may be given
+once). The types are in `creatureEffects`:
+
+| `type` | Fields | What it does |
+|---|---|---|
+| `burn_token` | `count` (1 to 99) | burn tokens on the Creature |
+| `attack_token` | `count` (1 to 99) | attack tokens, +1 ATK each |
+| `gobble` | `cards` (Creatures with Gobble) | those cards are underneath it: it has their ATK and DEF too |
+| `stat_mod` | `atk`, `def` (-50 to 50) | a bonus or penalty that lasts while it is in play |
+
+**Adding a type** (a new mechanic, for example frozen or Camel cards): add a struct in `scenario.go` with `check` (what is wrong
+with it, at its path) and `apply` (put it on the Creature), register it in `creatureEffects`, add a row above and a test.
+Nothing else changes, and every older scenario keeps loading. Types are only added; `version` changes only if one is renamed
+or removed.
+
+## What is refused
+
+A scenario is refused whole: nothing is partly loaded. A `*ScenarioError` lists every problem found (up to 20), each a
+`problem.Problem` with a `code`, English `text` that begins with the path, and `params` including `path`, for example
+`players[0].lanes[2].creature.effects[1].cards[0]`.
+
+| Code | When |
+|---|---|
+| `scenario_bad_json`, `scenario_too_big` | not valid JSON, an unknown field, more than one document; over 256 KiB |
+| `scenario_version` | a `version` this server does not read |
+| `scenario_players`, `scenario_lanes` | not exactly two players, or not exactly four lanes |
+| `scenario_range` | a number out of range (HP, Actions, damage, counts, stat changes, `active`) |
+| `scenario_landscape` | an unknown Landscape type, or Rainbow |
+| `scenario_unknown_card`, `scenario_wrong_type`, `scenario_hero_in_zone`, `scenario_unmodelled` | a card that does not exist, is the wrong type for its place (a Spell as a Creature), is a Hero in a zone, or has rules text the engine does not run |
+| `scenario_effect`, `scenario_empty`, `scenario_not_gobble` | an unknown or repeated effect type, a misspelt field, an effect with nothing in it, a Gobbled card without Gobble |
+| `scenario_too_many_copies`, `scenario_not_in_deck`, `scenario_over_deck`, `scenario_under_deck` | the deck list breaks the copy limit, or the zones do not add up to it |
+| `scenario_exhausted` | `exhausted_by` without `exhausted`, or an unknown value (a Building has no `exhausted_by`) |
+| `scenario_dead_creature` | a Creature whose damage is at or above its DEF (it would be destroyed as the game starts) |
+
+## Not here yet
+
+Which seat a person controls, the sandbox room and its limits, the `/scenario` page, export of a running game, the action log
+and undo are later steps of #40. A bot can be one of the players later without changing this format.

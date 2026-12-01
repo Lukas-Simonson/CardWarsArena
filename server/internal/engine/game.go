@@ -57,10 +57,13 @@ type Game struct {
 	removedCost int // the cost of the card the last remove_card op took out of the game (Blood Transfusion)
 }
 
+// newPCG is the generator for a seed: the same seed always gives the same shuffles.
+func newPCG(seed uint64) *rand.PCG { return rand.NewPCG(seed, seed^0x9e3779b97f4a7c15) }
+
 // NewGame validates the decks, shuffles, deals opening hands and returns a
 // Game in the mulligan phase.
 func NewGame(cat card.Catalog, cfg Config, decks [2]DeckSpec) (*Game, error) {
-	g := &Game{cat: cat, cfg: cfg, rng: *rand.NewPCG(cfg.Seed, cfg.Seed^0x9e3779b97f4a7c15)}
+	g := &Game{cat: cat, cfg: cfg, rng: *newPCG(cfg.Seed)}
 	for p := range decks {
 		if err := g.checkDeck(decks[p]); err != nil {
 			return nil, fmt.Errorf("player %d deck: %w", p, err)
