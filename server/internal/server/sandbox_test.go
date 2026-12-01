@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"math/rand/v2"
 	"net/http"
@@ -275,6 +276,7 @@ func TestSandboxUndoStepsBackThroughEveryStateAndAReplayReproducesTheGame(t *tes
 	b.send(ClientMsg{Type: MsgJoinSandbox, Room: a.room})
 	b.expect(MsgJoined)
 	lastUpdate(b)
+	lastUpdate(a) // the host is sent the position again when the other seat is taken
 	room := h.srv.room(a.room)
 	tabs := [2]*tc{a, b}
 
@@ -368,5 +370,151 @@ func TestSandboxUndoIsKeptToSandboxesAndStaleChecked(t *testing.T) {
 	a.send(ClientMsg{Type: MsgUndo})
 	if m := a.expect(MsgUpdate); m.Log != 0 || m.View.Players[0].HP != 25 {
 		t.Errorf("undoing the edit: log %d hp %d", m.Log, m.View.Players[0].HP)
+	}
+}
+
+// playSandbox plays up to n random steps in a sandbox room with two tabs, returning the state after each logged step
+// (the first is the starting state).
+func playSandbox(t *testing.T, h *harness, tabs [2]*tc, room *Room, n int) []string {
+	t.Helper()
+	states := []string{stateJSON(room)}
+	rng := rand.New(rand.NewPCG(11, 3))
+	for i := 0; i < n && len(states) <= n; i++ {
+		room.mu.Lock()
+		logLen := len(room.log)
+		room.mu.Unlock()
+		if !sandboxStep(t, tabs, rng, i) {
+			break
+		}
+		room.mu.Lock()
+		grew := len(room.log) > logLen
+		room.mu.Unlock()
+		if grew {
+			states = append(states, stateJSON(room))
+		}
+	}
+	return states
+}
+
+func TestSandboxExportForkAndImport(t *testing.T) {
+	data, err := os.ReadFile("../../../web/scenario/example.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, func(cfg *Config) { cfg.MaxSandboxesPerAddr = 20 })
+	a, b := h.dial(), h.dial()
+	h.createSandbox(a, string(data))
+	lastUpdate(a)
+	b.send(ClientMsg{Type: MsgJoinSandbox, Room: a.room})
+	b.expect(MsgJoined)
+	lastUpdate(b)
+	lastUpdate(a) // the host is sent the position again when the other seat is taken
+	room := h.srv.room(a.room)
+	states := playSandbox(t, h, [2]*tc{a, b}, room, 30)
+	if len(states) < 20 {
+		t.Fatalf("only %d steps were played", len(states))
+	}
+
+	// an export is the scenario as it was given and the whole log
+	a.send(ClientMsg{Type: MsgExport})
+	rec := a.expect(MsgExported).Export
+	if rec == nil || rec.Version != engine.RecordingVersion || len(rec.Log) != len(states)-1 {
+		t.Fatalf("export: %+v", rec)
+	}
+	var sent, got bytes.Buffer
+	_ = json.Compact(&sent, data)
+	_ = json.Compact(&got, rec.Scenario)
+	if sent.String() != got.String() {
+		t.Error("the exported scenario is not the one that was given")
+	}
+
+	// importing it (a scenario and its log) gives the same game
+	c := h.dial()
+	c.send(ClientMsg{Type: MsgCreateSandbox, Scenario: rec.Scenario, Log: rec.Log})
+	c.expect(MsgJoined)
+	if u := lastUpdate(c); u.Log != len(rec.Log) {
+		t.Errorf("an imported game's log has %d entries, want %d", u.Log, len(rec.Log))
+	}
+	if got := stateJSON(h.srv.room(c.room)); got != states[len(states)-1] {
+		t.Error("an imported game is not the game that was exported")
+	}
+
+	// a fork starts from any point of the log: the first k entries
+	for _, k := range []int{0, 1, 7, len(states) / 2} {
+		a.send(ClientMsg{Type: MsgExport, At: &k})
+		part := a.expect(MsgExported).Export
+		if len(part.Log) != k {
+			t.Fatalf("export at %d has %d entries", k, len(part.Log))
+		}
+		f := h.dial()
+		f.send(ClientMsg{Type: MsgCreateSandbox, Scenario: part.Scenario, Log: part.Log})
+		f.expect(MsgJoined)
+		lastUpdate(f)
+		if got := stateJSON(h.srv.room(f.room)); got != states[k] {
+			t.Errorf("a fork at %d is not the state the game was in", k)
+		}
+	}
+	// the fork carries its history, so it can be undone, and the original is untouched
+	k := 7
+	a.send(ClientMsg{Type: MsgExport, At: &k})
+	part := a.expect(MsgExported).Export
+	f := h.dial()
+	f.send(ClientMsg{Type: MsgCreateSandbox, Scenario: part.Scenario, Log: part.Log})
+	f.expect(MsgJoined)
+	lastUpdate(f)
+	f.send(ClientMsg{Type: MsgUndo})
+	if u := f.expect(MsgUpdate); u.Log != k-1 || stateJSON(h.srv.room(f.room)) != states[k-1] {
+		t.Errorf("undo in a fork: log %d", u.Log)
+	}
+	if stateJSON(room) != states[len(states)-1] {
+		t.Error("forking changed the original game")
+	}
+}
+
+func TestSandboxExportRefusesWhatItCannotDoAndImportNamesTheFailingEntry(t *testing.T) {
+	data, _ := os.ReadFile("../../../web/scenario/example.json")
+	h := newHarness(t)
+	a, b := h.dial(), h.dial()
+	h.createSandbox(a, string(data))
+	lastUpdate(a)
+
+	// a point that is not in the log
+	for _, at := range []int{-1, 1} {
+		a.send(ClientMsg{Type: MsgExport, At: &at})
+		if m := a.expect(MsgError); m.Code != ErrIllegal || m.Reason != "bad_at" {
+			t.Errorf("export at %d: %s %s", at, m.Code, m.Reason)
+		}
+	}
+	// a normal room cannot be exported
+	h.createVsBot(b, "finn")
+	b.send(ClientMsg{Type: MsgExport})
+	if m := b.expect(MsgError); m.Code != ErrWrongRoomKind {
+		t.Errorf("export of a normal room: %s", m.Code)
+	}
+	// an empty log exports and imports: the scenario's own position
+	a.send(ClientMsg{Type: MsgExport})
+	rec := a.expect(MsgExported).Export
+	if len(rec.Log) != 0 {
+		t.Fatalf("log: %v", rec.Log)
+	}
+	raw, _ := json.Marshal(rec)
+	if !strings.Contains(string(raw), `"log":[]`) {
+		t.Errorf("an empty log is [] not null: %s", raw)
+	}
+
+	// a log with an entry that cannot be applied is refused, naming it, and no room is made
+	rooms := h.srv.RoomCount()
+	log := []engine.LogEntry{
+		{Seat: 0, Action: &engine.Action{Kind: engine.ActEndMain}},
+		{Seat: 0, Action: &engine.Action{Kind: engine.ActPlayCard, Card: 99999}},
+	}
+	c := h.dial()
+	c.send(ClientMsg{Type: MsgCreateSandbox, Scenario: rec.Scenario, Log: log})
+	m := c.expect(MsgError)
+	if m.Code != ErrBadLog || m.Params["index"] != float64(1) {
+		t.Errorf("bad log: %s %v", m.Code, m.Params)
+	}
+	if h.srv.RoomCount() != rooms {
+		t.Error("a refused import made a room")
 	}
 }

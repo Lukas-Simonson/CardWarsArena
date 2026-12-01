@@ -3,6 +3,7 @@ package server
 import (
 	"cardwars/internal/problem"
 	"cardwars/internal/stats"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/rand/v2"
@@ -78,8 +79,9 @@ type Room struct {
 	addr    string
 	// scenario and log reproduce a sandbox game exactly: the position it started from, and every action and edit
 	// that succeeded since, in order (see engine.Replay). Undo replays all but the last entry.
-	scenario *engine.Scenario
-	log      []engine.LogEntry
+	scenario    *engine.Scenario
+	scenarioRaw json.RawMessage // the scenario as it was given, for an export
+	log         []engine.LogEntry
 }
 
 // maxLog bounds a sandbox game's log: a game this long has been going a very long time.
@@ -267,6 +269,33 @@ func (r *Room) undo(token string, seq *int) error {
 	r.g, r.log = g, r.log[:len(r.log)-1]
 	r.touched = time.Now()
 	r.broadcastLocked(nil)
+	return nil
+}
+
+// export hands the asking seat the game so far as a recording: the scenario as it was given and the log, or the log's
+// first `at` entries (a point to fork from). Sandbox only; it changes nothing.
+func (r *Room) export(token string, at *int) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	switch {
+	case r.closed:
+		return fail(ErrRoomNotFound, "room is closed")
+	case !r.sandbox:
+		return fail(ErrWrongRoomKind, "only a sandbox room can be exported", "want", "sandbox")
+	}
+	i, ok := r.seatOf(token)
+	if !ok {
+		return fail(ErrBadToken, "unknown token for this room")
+	}
+	rec := &engine.Recording{Version: engine.RecordingVersion, Scenario: r.scenarioRaw, Log: r.log}
+	if at != nil {
+		var err error
+		if rec, err = rec.Upto(*at); err != nil {
+			return failBecause(ErrIllegal, err)
+		}
+	}
+	rec = &engine.Recording{Version: rec.Version, Scenario: rec.Scenario, Log: append([]engine.LogEntry{}, rec.Log...)} // a copy, and [] not null
+	r.seats[i].sink.Send(ServerMsg{Type: MsgExported, Export: rec})
 	return nil
 }
 

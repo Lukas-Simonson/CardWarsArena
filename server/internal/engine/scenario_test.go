@@ -472,3 +472,41 @@ func TestReplayReproducesAGameAndNamesAnEntryThatFails(t *testing.T) {
 		}
 	}
 }
+
+func TestRecordingsAreReadStrictlyAndCutAtAPoint(t *testing.T) {
+	doc := `{"version":1,"scenario":` + scenarioJSON() + `,"log":[{"seat":0,"action":{"kind":"end_main"}},{"edit":{"kind":"set_hp","hp":9}}]}`
+	rec, err := DecodeRecording([]byte(doc))
+	if err != nil || len(rec.Log) != 2 {
+		t.Fatalf("%v %+v", err, rec)
+	}
+	g, sc, err := rec.Play(scenarioCatalog(), Config{})
+	if err != nil || sc == nil || g.State.Players[0].HP != 9 || g.State.Active != 1 {
+		t.Errorf("play: %v", err)
+	}
+	for n, want := range map[int]int{0: 0, 1: 1, 2: 2} {
+		part, err := rec.Upto(n)
+		if err != nil || len(part.Log) != want {
+			t.Errorf("upto %d: %v %v", n, err, part)
+		}
+	}
+	for _, n := range []int{-1, 3} {
+		if _, err := rec.Upto(n); err == nil {
+			t.Errorf("upto %d was accepted", n)
+		}
+	}
+	for name, bad := range map[string]string{
+		"an unknown field": strings.Replace(doc, `"version":1`, `"version":1,"x":1`, 1),
+		"another version":  strings.Replace(doc, `"version":1,"scenario"`, `"version":9,"scenario"`, 1),
+		"not json":         `[`,
+	} {
+		if _, err := DecodeRecording([]byte(bad)); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+	// a scenario that is refused makes the recording unplayable
+	broken := strings.Replace(doc, `"hero":"Hero Guy"`, `"hero":"Nobody"`, 1)
+	rec, _ = DecodeRecording([]byte(broken))
+	if _, _, err := rec.Play(scenarioCatalog(), Config{}); err == nil {
+		t.Error("a recording with a refused scenario played")
+	}
+}

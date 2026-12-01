@@ -114,12 +114,12 @@ in the player's language. An `error` has
 
 - `code`: the kind: `bad_request`, `unknown_deck`, `deck_not_playable`, `room_not_found`, `room_full`, `not_in_room`,
   `already_in_room`, `bad_token`, `illegal_action`, `game_not_started`, `server_full`, `rate_limited`, `stale_state`,
-  `wrong_room_kind`, `sandbox_off`, `bad_scenario` (see "Sandbox").
+  `wrong_room_kind`, `sandbox_off`, `bad_scenario`, `bad_log` (see "Sandbox").
 - `reason` (when there is one): exactly what. For `illegal_action` it is the rule that was broken: `game_over`,
   `wrong_phase`, `not_your_turn`, `already_decided`, `no_mulligan`, `unknown_action`, `no_such_card`, `bad_lane`,
   `no_actions`, `landscapes`, `flooped`, `deck_empty`, `no_attacker`, `first_turn`, `not_playable`, `cannot_attack`,
   `no_target`, `not_ready`, `no_ability`, `pending`, `no_pending`, `bad_target`, `condition`, `choice`, `no_choice`,
-  `limit`, `option_required`, `edit_not_now`, `edit_bad`, `no_floop`, `frozen`, `not_frozen`, `no_replace`, `inert`. For `bad_request` it is `not_text`,
+  `limit`, `option_required`, `edit_not_now`, `edit_bad`, `bad_at`, `no_floop`, `frozen`, `not_frozen`, `no_replace`, `inert`. For `bad_request` it is `not_text`,
   `invalid_json` (`detail`), `action_required`, `unknown_message_type` (`type`), `unknown_bot` (`name`, `bots`). For
   `unknown_deck` it is `no_deck_matches` (`query`), `deck_ambiguous` (`query`, `decks`), `deck_not_found`,
   `sign_in_required` or `no_bot_deck`; for `deck_not_playable`, `problems` lists the deck's problems (see below).
@@ -297,9 +297,10 @@ edits can never reach a real match. Nothing in a sandbox is counted in the stati
 
 | Client message | Fields | What it does |
 |---|---|---|
-| `create_sandbox` | `scenario` (the document), `name` | makes the room and seats you in seat 0. The game exists at once, in the main phase at the start of the scenario's turn, so you can play your seat before anyone joins |
+| `create_sandbox` | `scenario` (the document), `log` (optional), `name` | makes the room and seats you in seat 0. With a `log` the game is built by replaying it (see "Recordings" below). The game exists at once, in the main phase at the start of the scenario's turn, so you can play your seat before anyone joins |
 | `join_sandbox` | `room`, `name` | takes seat 1 (no deck: the scenario has them). Join from a second browser tab to play both seats |
 | `edit` | `edit`, `seq` | changes the game without the rules (below). Either seat may; `seq` makes it stale-checked like an action |
+| `export` | `at` (optional) | answers with an `exported` message: the game so far as a recording (below). `at` keeps only the first that many log entries |
 | `undo` | `seq` | takes back the last action or edit. Either seat may; stale-checked like an action. Refused with `illegal_action` / `nothing_to_undo` when nothing has been done since the scenario |
 | `action`, `leave`, `rejoin` | | as in any room: the real rules apply to every action |
 
@@ -308,6 +309,14 @@ seed and the log reproduce the game exactly, because the engine is deterministic
 `log`, how many entries there are (what `undo` can take back; absent when 0). `undo` builds the game again from the scenario and the log
 without its last entry, so every earlier state comes back exactly, edits included, and play goes on from there. An empty log is valid. A
 game's log is capped at 5000 entries (`illegal_action` / `log_full` after that).
+
+**Recordings, export, import and fork.** A recording is `{ "version": 1, "scenario": {...}, "log": [...] }`: the scenario exactly as it was given (the room
+keeps the JSON it was sent) and the log. `export` answers with `{ "type": "exported", "export": <recording> }` to the asking seat only, and changes nothing. With
+`at: k` it is the recording as it was after the first k entries (`illegal_action` / `bad_at` when k is not in 0 to the log's length). **Import** is
+`create_sandbox` with a `log` beside the `scenario`: the room is built by replaying it, its log is that log (so it can be undone entry by entry), and an entry
+that cannot be applied refuses the whole thing with an error `bad_log` (reason `log_entry_failed`, `params.index` the 0-based entry, `params.detail` why) and
+creates nothing. **Fork** is an export at a point followed by an import of that: the new room continues from there and the original is untouched. A
+recording is sent in one message, so one over 64 KiB cannot be imported. The recording's JSON is in `engine.Recording` (`recording.go`).
 
 `joined` carries `"sandbox": true`. Each seat is sent its own view, as always: a seat does not see the other's hand.
 
