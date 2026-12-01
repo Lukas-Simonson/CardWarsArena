@@ -2,6 +2,7 @@
 // reducer and the renderer. Everything here is plumbing; the logic is in the
 // other modules.
 import { Connection, wsUrl, normaliseServer } from "./net.js";
+import { sandboxCode, joinSandbox } from "./sandbox.js";
 import { initialState, reduce, setStatus, leave } from "./state.js";
 import { renderGame, updateDetail } from "./render.js";
 import { isMyDecision, LOG_LIMIT } from "./state.js";
@@ -29,6 +30,7 @@ const sstore = (k, v) => { try { v == null ? sessionStorage.removeItem(k) : sess
 const sload = (k) => { try { return sessionStorage.getItem(k); } catch { return null; } };
 
 const params = new URLSearchParams(location.search);
+let sandboxToJoin = sandboxCode(location.search); // ?sandbox=CODE: join that sandbox room once connected
 
 // ---------- language
 
@@ -531,7 +533,16 @@ function rejoin() {
   let saved = null;
   try { saved = JSON.parse(sload("cw.session") ?? "null"); } catch {}
   if (saved && saved.server === server) conn.send({ type: "rejoin", room: saved.room, token: saved.token });
+  else if (sandboxToJoin) {
+    // A link from the /scenario page: take the other seat of that sandbox room. Once asked, forget it, so a reload
+    // comes back through the saved session instead of asking again.
+    conn.send(joinSandbox(sandboxToJoin, $("name").value));
+    sandboxToJoin = "";
+    history.replaceState(null, "", withoutParam(location.href, "sandbox"));
+  }
 }
+
+const withoutParam = (href, name) => { const u = new URL(href); u.searchParams.delete(name); return u.href; };
 
 async function applyServer(text) {
   const s = normaliseServer(text);

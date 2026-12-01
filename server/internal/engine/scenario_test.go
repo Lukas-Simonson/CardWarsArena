@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 
@@ -402,5 +403,24 @@ func TestEditsChangeAGameAndRefuseWhatIsWrong(t *testing.T) {
 	g3.State.Choice, g3.State.Phase = nil, PhaseOver
 	if err := g3.Edit(Edit{Kind: EditSetHP, HP: 5}); err != ErrEditNotNow {
 		t.Errorf("edit after the game: %v", err)
+	}
+}
+
+// The example on the /scenario page must be a position the real game accepts, or the first thing a contributor tries fails.
+func TestTheScenarioPageExampleLoads(t *testing.T) {
+	cat, err := card.Load("../../data")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile("../../../web/scenario/example.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := DecodeScenario(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewFromScenario(cat, Config{}, s); err != nil {
+		t.Fatalf("the example is refused: %v", err)
 	}
 }

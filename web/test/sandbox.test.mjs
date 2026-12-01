@@ -1,0 +1,26 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { sandboxCode, joinSandbox, seatLink, gameLink } from "../js/sandbox.js";
+
+test("a sandbox code is read from the link, upper-cased, and only if it can be a room code", () => {
+  assert.equal(sandboxCode("?sandbox=abcd"), "ABCD");
+  assert.equal(sandboxCode("?x=1&sandbox=%20K7mq "), "K7MQ");
+  for (const bad of ["", "?sandbox=", "?sandbox=ABC", "?sandbox=ABCDE", "?sandbox=AB0D", "?sandbox=ABIO", "?sandbox=<b>", "?room=ABCD"]) {
+    assert.equal(sandboxCode(bad), "", bad);
+  }
+});
+
+test("joining a sandbox says only the room and the name", () => {
+  assert.deepEqual(joinSandbox("ABCD", "Finn"), { type: "join_sandbox", room: "ABCD", name: "Finn" });
+});
+
+test("the link for the other seat names the room, and the server only when it is not the page's own", () => {
+  assert.equal(seatLink("https://cards.example.com/scenario/", "ABCD"), "https://cards.example.com/?sandbox=ABCD");
+  assert.equal(seatLink("https://cards.example.com", "ABCD", "https://cards.example.com"), "https://cards.example.com/?sandbox=ABCD");
+  assert.equal(seatLink("http://localhost:5173", "ABCD", "http://localhost:8080"), "http://localhost:5173/?sandbox=ABCD&server=http%3A%2F%2Flocalhost%3A8080");
+});
+
+test("the tab that made the room carries on at the game page, on the same server", () => {
+  assert.equal(gameLink("https://cards.example.com", "https://cards.example.com"), "https://cards.example.com/");
+  assert.equal(gameLink("http://localhost:5173", "http://localhost:8080"), "http://localhost:5173/?server=http%3A%2F%2Flocalhost%3A8080");
+});

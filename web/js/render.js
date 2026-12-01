@@ -53,7 +53,7 @@ export function renderGame(root, model, on) {
   if (Object.keys(boardPicks).length) on = { ...on, onToken: (token) => (boardPicks[token] ? run(boardPicks[token], on) : on.onToken(token)) };
   const prompt = buildPrompt(ctx, myDecision, ui.source, picker, ui.awaitingKind);
   const srcCard = sourceCard(ctx, ui.source);
-  const model2 = { ctx, me, opp, legal, myDecision, srcs, tokens, ui, srcCard, prompt, asked };
+  const model2 = { ctx, session: state.session, me, opp, legal, myDecision, srcs, tokens, ui, srcCard, prompt, asked };
 
   root.replaceChildren(h("div", { class: "table" },
     topbar(model2, on),
@@ -87,12 +87,13 @@ function sourceCard(ctx, source) {
 
 // ---------- top bar and players
 
-function topbar({ ctx, me }, on) {
+function topbar({ ctx, me, session }, on) {
   const v = ctx.view;
   const mine = v.active === me;
   const phase = t(`phase.${v.phase}`);
   return h("div", { class: "topbar" },
-    h("div", { class: "l" }, leaveButton(on), h("h1", { class: "h" }, APP_NAME)),
+    h("div", { class: "l" }, leaveButton(on), h("h1", { class: "h" }, APP_NAME),
+      session?.sandbox && h("span", { class: "chip theirs", title: t("game.sandbox_hint") }, t("game.sandbox", { room: session.room }))),
     h("div", { class: "steel turnbox" },
       v.phase !== "mulligan" && h("span", { class: "ink" }, t("game.turn", { turn: v.turn })),
       v.phase !== "mulligan" && h("span", { class: `chip ${mine ? "" : "theirs"}` }, mine ? t("game.your_turn") : t("game.their_turn", { who: seatName(ctx, v.active) })),

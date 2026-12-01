@@ -247,6 +247,8 @@
  "game.joining": "Joining…",
  "game.lobby": "‹ Lobby",
  "game.room_code": "Room code",
+ "game.sandbox": "Sandbox {room}",
+ "game.sandbox_hint": "A sandbox room: it started from a scenario and nothing in it is counted. Open the link from the scenario page in another tab to play the other seat.",
  "game.send_code": "Send this room code to your friend; they type it under “Join”.",
  "game.their_turn": "{who}'s turn",
  "game.turn": "Turn {turn}",

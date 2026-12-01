@@ -8,7 +8,7 @@ const update = (seq, v = view(), events = []) => ({ type: "update", seq, view: v
 
 test("joining records the session and names", () => {
   const s = reduce(initialState(), joined(), cards);
-  assert.deepEqual(s.session, { room: "ABCD", token: "tok", seat: 0, vsBot: true });
+  assert.deepEqual(s.session, { room: "ABCD", token: "tok", seat: 0, vsBot: true, sandbox: false });
   assert.deepEqual(s.names, ["Finn", "Bot"]);
 });
 
@@ -155,4 +155,9 @@ test("isMyDecision needs awaiting and legal actions", () => {
   const noLegal = reduce(reduce(initialState(), joined(), cards), update(1, view()), cards);
   assert.equal(isMyDecision(noLegal), false);
   assert.equal(isMyDecision(initialState()), false);
+});
+
+test("a sandbox room is marked in the session", () => {
+  const s = reduce(initialState(), joined({ sandbox: true, vs_bot: false }), cards);
+  assert.equal(s.session.sandbox, true);
 });

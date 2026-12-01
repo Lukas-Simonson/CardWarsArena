@@ -10,6 +10,8 @@
 
 	# The statistics page is not linked from the game; /stats opens it.
 	redir /stats /stats/ 308
+	# Likewise the scenario sandbox page.
+	redir /scenario /scenario/?{query} 308
 
 	file_server
 }

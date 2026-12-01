@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "seed": 1,
+  "players": [
+    {
+      "hero": "finn",
+      "hp": 20,
+      "deck_list": [
+        { "card": "corn-dog", "count": 3 },
+        { "card": "the-pig", "count": 2 },
+        { "card": "corn-scepter", "count": 2 },
+        { "card": "blood-fortress" }
+      ],
+      "hand": ["corn-dog", "corn-scepter"],
+      "lanes": [
+        {
+          "landscape": "cornfield",
+          "creature": { "card": "the-pig", "damage": 1, "effects": [{ "type": "attack_token", "count": 2 }] },
+          "building": { "card": "blood-fortress" }
+        },
+        { "landscape": "cornfield" },
+        { "landscape": "cornfield" },
+        { "landscape": "cornfield" }
+      ]
+    },
+    {
+      "hero": "jake",
+      "deck_list": [{ "card": "cool-dog", "count": 3 }, { "card": "wall-of-ears", "count": 2 }],
+      "hand": ["cool-dog"],
+      "lanes": [
+        { "landscape": "blue_plains", "creature": { "card": "wall-of-ears", "exhausted": true } },
+        { "landscape": "blue_plains" },
+        { "landscape": "blue_plains" },
+        { "landscape": "blue_plains" }
+      ]
+    }
+  ]
+}
