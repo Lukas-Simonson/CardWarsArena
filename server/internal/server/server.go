@@ -317,7 +317,7 @@ func (s *Server) createSandbox(sink Sink, user *store.User, addr string, m Clien
 	if err != nil {
 		return nil, "", scenarioError(err)
 	}
-	g, err := engine.NewFromScenario(s.cat, engine.Config{AllowUnimplemented: s.cfg.AllowUnmodelled}, sc)
+	g, err := engine.NewFromScenario(s.cat, s.sandboxConfig(), sc)
 	if err != nil {
 		return nil, "", scenarioError(err)
 	}
@@ -335,7 +335,7 @@ func (s *Server) createSandbox(sink Sink, user *store.User, addr string, m Clien
 	for s.rooms[id] != nil {
 		id = newRoomCode()
 	}
-	r := &Room{id: id, srv: s, sandbox: true, addr: addr, g: g, seed: sc.Seed, touched: time.Now(), onClose: s.removeRoom}
+	r := &Room{id: id, srv: s, sandbox: true, addr: addr, g: g, scenario: sc, seed: sc.Seed, touched: time.Now(), onClose: s.removeRoom}
 	host := &seat{name: cleanName(m.Name, "Player"), avatar: avatarOf(user), token: newToken(), sink: sink}
 	r.seats[0] = host
 	s.rooms[id] = r
@@ -348,6 +348,11 @@ func (s *Server) createSandbox(sink Sink, user *store.User, addr string, m Clien
 	r.broadcastLocked(nil)
 	r.mu.Unlock()
 	return r, host.token, nil
+}
+
+// sandboxConfig is the rules switches of a sandbox game, which a replay must use again.
+func (s *Server) sandboxConfig() engine.Config {
+	return engine.Config{AllowUnimplemented: s.cfg.AllowUnmodelled}
 }
 
 // scenarioError reports a refused scenario or edit: the first problem is the reason, and params.problems has them all.

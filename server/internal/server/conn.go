@@ -258,6 +258,15 @@ func (c *client) dispatch(m ClientMsg) {
 		if err := room.edit(token, *m.Edit, m.Seq); err != nil {
 			c.fail(err)
 		}
+	case MsgUndo:
+		room, token := c.membership()
+		if room == nil {
+			c.fail(fail(ErrNotInRoom, "join or create a room first"))
+			return
+		}
+		if err := room.undo(token, m.Seq); err != nil {
+			c.fail(err)
+		}
 	case MsgRejoin:
 		if r, _ := c.membership(); r != nil {
 			c.fail(fail(ErrAlreadyInRoom, "leave your current room first"))

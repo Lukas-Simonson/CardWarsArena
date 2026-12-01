@@ -76,7 +76,14 @@ type Room struct {
 	// who made it, for the limit per address.
 	sandbox bool
 	addr    string
+	// scenario and log reproduce a sandbox game exactly: the position it started from, and every action and edit
+	// that succeeded since, in order (see engine.Replay). Undo replays all but the last entry.
+	scenario *engine.Scenario
+	log      []engine.LogEntry
 }
+
+// maxLog bounds a sandbox game's log: a game this long has been going a very long time.
+const maxLog = 5000
 
 func (r *Room) names() []string {
 	out := make([]string, 2)
@@ -131,7 +138,7 @@ func (r *Room) broadcastLocked(events []engine.Event) {
 		}
 		p := engine.PlayerID(i)
 		v := view.Build(r.g, p)
-		s.sink.Send(ServerMsg{Type: MsgUpdate, Seq: r.seq, View: &v, Events: view.FilterEvents(r.g, p, events), Names: r.names(), Avatars: r.avatars()})
+		s.sink.Send(ServerMsg{Type: MsgUpdate, Seq: r.seq, Log: len(r.log), View: &v, Events: view.FilterEvents(r.g, p, events), Names: r.names(), Avatars: r.avatars()})
 	}
 }
 
@@ -216,6 +223,9 @@ func (r *Room) edit(token string, e engine.Edit, seq *int) error {
 	if seq != nil && *seq != r.seq {
 		return fail(ErrStale, fmt.Sprintf("the game has moved on (now at seq %d)", r.seq), "seq", r.seq)
 	}
+	if len(r.log) >= maxLog {
+		return failBecause(ErrIllegal, problem.New("log_full", "this sandbox game is too long to go on: start another"))
+	}
 	if err := r.g.Edit(e); err != nil {
 		var se *engine.ScenarioError
 		if errors.As(err, &se) {
@@ -223,6 +233,38 @@ func (r *Room) edit(token string, e engine.Edit, seq *int) error {
 		}
 		return failBecause(ErrIllegal, err) // edit_not_now, edit_bad, a bad lane
 	}
+	r.log = append(r.log, engine.LogEntry{Edit: &e})
+	r.touched = time.Now()
+	r.broadcastLocked(nil)
+	return nil
+}
+
+// undo takes back the last action or edit of a sandbox game by building the game again from the scenario and the log
+// without its last entry: exact, because the engine is deterministic. Either seat may (both are the same person). With
+// nothing to take back, or if the replay somehow fails, it is refused and the game is as it was.
+func (r *Room) undo(token string, seq *int) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	switch {
+	case r.closed:
+		return fail(ErrRoomNotFound, "room is closed")
+	case !r.sandbox:
+		return fail(ErrWrongRoomKind, "only a sandbox room can be undone", "want", "sandbox")
+	}
+	if _, ok := r.seatOf(token); !ok {
+		return fail(ErrBadToken, "unknown token for this room")
+	}
+	if seq != nil && *seq != r.seq {
+		return fail(ErrStale, fmt.Sprintf("the game has moved on (now at seq %d)", r.seq), "seq", r.seq)
+	}
+	if len(r.log) == 0 {
+		return failBecause(ErrIllegal, problem.New("nothing_to_undo", "nothing has been done since the scenario"))
+	}
+	g, err := engine.Replay(r.srv.cat, r.srv.sandboxConfig(), r.scenario, r.log[:len(r.log)-1])
+	if err != nil {
+		return failBecause(ErrIllegal, problem.New("undo_failed", "the game could not be rebuilt: "+err.Error()))
+	}
+	r.g, r.log = g, r.log[:len(r.log)-1]
 	r.touched = time.Now()
 	r.broadcastLocked(nil)
 	return nil
@@ -247,7 +289,7 @@ func (r *Room) rejoin(token string, sink Sink) error {
 	} else {
 		p := engine.PlayerID(i)
 		v := view.Build(r.g, p)
-		sink.Send(ServerMsg{Type: MsgUpdate, Seq: r.seq, View: &v, Names: r.names(), Avatars: r.avatars()})
+		sink.Send(ServerMsg{Type: MsgUpdate, Seq: r.seq, Log: len(r.log), View: &v, Names: r.names(), Avatars: r.avatars()})
 	}
 	r.notifyOpponentLocked(i, true)
 	if o := r.seats[1-i]; o != nil && !o.isBot && o.sink != nil {
@@ -289,9 +331,15 @@ func (r *Room) act(token string, a engine.Action, seq *int) error {
 	if a.Kind == engine.ActChoose && a.Option == nil {
 		return failBecause(ErrIllegal, problem.New("option_required", "answer a question with the id of one of its options"))
 	}
+	if r.sandbox && len(r.log) >= maxLog {
+		return failBecause(ErrIllegal, problem.New("log_full", "this sandbox game is too long to go on: start another"))
+	}
 	events, err := r.g.Apply(engine.PlayerID(i), a)
 	if err != nil {
 		return failBecause(ErrIllegal, err)
+	}
+	if r.sandbox {
+		r.log = append(r.log, engine.LogEntry{Seat: engine.PlayerID(i), Action: &a})
 	}
 	r.touched = time.Now()
 	r.countMove(events)

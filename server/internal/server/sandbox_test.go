@@ -2,8 +2,10 @@ package server
 
 import (
 	"encoding/json"
+	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -218,4 +220,153 @@ func httptestRequest(remote, forwarded string) *http.Request {
 		r.Header.Set("X-Forwarded-For", forwarded)
 	}
 	return r
+}
+
+// step has the seat that is awaited take a random legal action (or, now and then, make an edit), and both tabs read the update.
+func sandboxStep(t *testing.T, tabs [2]*tc, rng *rand.Rand, n int) bool {
+	t.Helper()
+	v := tabs[0].last.View
+	if v.Over {
+		return false
+	}
+	seat := v.Awaiting[0]
+	c := tabs[seat]
+	if n%7 == 3 {
+		e := &engine.Edit{Kind: engine.EditSetHP, Seat: engine.PlayerID(rng.IntN(2)), HP: 5 + rng.IntN(20)}
+		if n%14 == 3 {
+			e = &engine.Edit{Kind: engine.EditGive, Seat: engine.PlayerID(rng.IntN(2)), Card: "cool-dog"}
+		}
+		c.send(ClientMsg{Type: MsgEdit, Edit: e})
+	} else {
+		view := c.last.View
+		if len(view.Legal) == 0 {
+			return false
+		}
+		a := view.Legal[rng.IntN(len(view.Legal))]
+		seq := c.last.Seq
+		c.send(ClientMsg{Type: MsgAction, Action: &a, Seq: &seq})
+	}
+	for _, tab := range tabs {
+		for {
+			m := tab.next()
+			if m.Type == MsgUpdate {
+				break
+			}
+			if m.Type == MsgError && m.Code != ErrIllegal { // an edit refused as it was drawn from random is fine
+				t.Fatalf("unexpected error %s %s", m.Code, m.Message)
+			}
+			if m.Type == MsgError {
+				break
+			}
+		}
+	}
+	return true
+}
+
+func TestSandboxUndoStepsBackThroughEveryStateAndAReplayReproducesTheGame(t *testing.T) {
+	data, err := os.ReadFile("../../../web/scenario/example.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t)
+	a, b := h.dial(), h.dial()
+	h.createSandbox(a, string(data))
+	lastUpdate(a)
+	b.send(ClientMsg{Type: MsgJoinSandbox, Room: a.room})
+	b.expect(MsgJoined)
+	lastUpdate(b)
+	room := h.srv.room(a.room)
+	tabs := [2]*tc{a, b}
+
+	// nothing has been done: there is nothing to undo, and the refusal changes nothing
+	start := stateJSON(room)
+	a.send(ClientMsg{Type: MsgUndo})
+	if m := a.expect(MsgError); m.Code != ErrIllegal || m.Reason != "nothing_to_undo" {
+		t.Fatalf("undo of nothing: %s %s", m.Code, m.Reason)
+	}
+	if stateJSON(room) != start {
+		t.Fatal("a refused undo changed the game")
+	}
+
+	// play a game of random legal actions and edits, remembering the state after each one
+	states := []string{start}
+	rng := rand.New(rand.NewPCG(5, 7))
+	for n := 0; n < 120; n++ {
+		room.mu.Lock()
+		logLen := len(room.log)
+		room.mu.Unlock()
+		if !sandboxStep(t, tabs, rng, n) {
+			break
+		}
+		room.mu.Lock()
+		grew := len(room.log) > logLen
+		room.mu.Unlock()
+		if grew {
+			states = append(states, stateJSON(room))
+		}
+	}
+	if len(states) < 20 {
+		t.Fatalf("only %d steps were played: the test proves little", len(states))
+	}
+	t.Logf("played %d steps (turn %d)", len(states)-1, tabs[0].last.View.Turn)
+	room.mu.Lock()
+	if len(room.log) != len(states)-1 {
+		t.Fatalf("log has %d entries for %d states", len(room.log), len(states))
+	}
+	log := append([]engine.LogEntry(nil), room.log...)
+	room.mu.Unlock()
+
+	// replaying the scenario and the log reproduces the final state exactly
+	sc, _ := engine.DecodeScenario(data)
+	g, err := engine.Replay(h.srv.cat, h.srv.sandboxConfig(), sc, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := json.Marshal(g.State); string(b) != states[len(states)-1] {
+		t.Error("replaying the log did not reproduce the game")
+	}
+
+	// undo back to the start: every state on the way is exactly the one that was there
+	for k := len(states) - 1; k > 0; k-- {
+		tab := tabs[k%2] // either seat may undo
+		seq := tab.last.Seq
+		tab.send(ClientMsg{Type: MsgUndo, Seq: &seq})
+		u := tab.expect(MsgUpdate)
+		if u.Log != k-1 || u.Seq != seq+1 {
+			t.Fatalf("undo %d: log %d seq %d (was %d)", k, u.Log, u.Seq, seq)
+		}
+		if got := stateJSON(room); got != states[k-1] {
+			t.Fatalf("after undoing to step %d the game is not the state it was in", k-1)
+		}
+		tabs[1-k%2].expect(MsgUpdate)
+	}
+	if stateJSON(room) != start {
+		t.Error("undoing everything did not give back the scenario's position")
+	}
+
+	// and play goes on from there: undo leaves a game that takes actions
+	if !sandboxStep(t, tabs, rng, 1) {
+		t.Error("the game would not go on after undoing to the start")
+	}
+}
+
+func TestSandboxUndoIsKeptToSandboxesAndStaleChecked(t *testing.T) {
+	h := newHarness(t)
+	a, b := h.dial(), h.dial()
+	h.createSandbox(a, sandboxScenario)
+	u := lastUpdate(a)
+	h.createVsBot(b, "finn")
+	b.send(ClientMsg{Type: MsgUndo})
+	if m := b.expect(MsgError); m.Code != ErrWrongRoomKind {
+		t.Errorf("undo of a normal room: %s", m.Code)
+	}
+	a.send(ClientMsg{Type: MsgEdit, Edit: &engine.Edit{Kind: engine.EditSetHP, HP: 9}})
+	lastUpdate(a)
+	stale := u.Seq
+	a.send(ClientMsg{Type: MsgUndo, Seq: &stale})
+	a.expectError(ErrStale)
+	a.send(ClientMsg{Type: MsgUndo})
+	if m := a.expect(MsgUpdate); m.Log != 0 || m.View.Players[0].HP != 25 {
+		t.Errorf("undoing the edit: log %d hp %d", m.Log, m.View.Players[0].HP)
+	}
 }
