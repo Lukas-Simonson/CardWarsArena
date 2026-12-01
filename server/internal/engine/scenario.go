@@ -44,15 +44,35 @@ type Scenario struct {
 	// start-of-turn effect run: what the scenario says is what is on the table.
 	Active PlayerID `json:"active,omitempty"`
 	// Actions is how many Actions the active seat has left. Omitted, it is the usual 2.
-	Actions *int            `json:"actions,omitempty"`
-	Players []ScenarioSeat  `json:"players"`        // exactly two
-	Goal    json.RawMessage `json:"goal,omitempty"` // reserved for puzzles; ignored for now
+	Actions *int           `json:"actions,omitempty"`
+	Players []ScenarioSeat `json:"players"` // exactly two
+	// Turn is what has happened so far this turn, for a position written mid-turn: some cards care (+3 ATK if you played
+	// a Rainbow card this turn). Omitted, nothing has: the start of the turn.
+	Turn *ScenarioTurn   `json:"turn,omitempty"`
+	Goal json.RawMessage `json:"goal,omitempty"` // reserved for puzzles; ignored for now
+}
+
+// ScenarioTurn is this turn's tallies and effects so far. Every field is what the engine counts as the turn goes; a scenario
+// that does not say starts the turn with none of them.
+type ScenarioTurn struct {
+	Spells           int              `json:"spells,omitempty"`            // Spells the active seat has played
+	Played           []PlayedCard     `json:"played,omitempty"`            // cards the active seat has played, in order
+	Drawn            [2]int           `json:"drawn,omitempty"`             // cards each seat has drawn
+	Entered          [2][NumLanes]int `json:"entered,omitempty"`           // Creatures that entered play, by seat and Lane
+	Returned         [2]int           `json:"returned,omitempty"`          // Creatures each seat returned to their hand
+	CreatureDiscount int              `json:"creature_discount,omitempty"` // Actions the next Creature costs less
+	FreeCost         *int             `json:"free_cost,omitempty"`         // the cost of the next Creature that is free
+	NoCombatDamage   [2]bool          `json:"no_combat_damage,omitempty"`  // a seat's Creatures take no combat damage
+	Lifesteal        [2]bool          `json:"lifesteal,omitempty"`         // a seat's Creatures heal what they deal
+	LeftBurn         int              `json:"left_burn,omitempty"`         // the burn tokens of the burning Creature that last left play
 }
 
 // ScenarioSeat is one player's side of the position.
 type ScenarioSeat struct {
 	Hero string `json:"hero,omitempty"`
 	HP   int    `json:"hp,omitempty"` // omitted: 25
+	// Burn is the burn tokens on the player: that much damage at the start of each of their turns.
+	Burn int `json:"burn,omitempty"`
 	// DeckList is the whole deck. Every card in every zone must come from it, and (with a given Deck) add up to it.
 	DeckList []ScenarioCopies `json:"deck_list"`
 	Hand     []string         `json:"hand,omitempty"`
@@ -141,6 +161,8 @@ var creatureEffects = map[string]func() creatureEffect{
 	"attack_token": func() creatureEffect { return &attackTokens{} },
 	"gobble":       func() creatureEffect { return &gobbled{} },
 	"stat_mod":     func() creatureEffect { return &statMod{} },
+	"under":        func() creatureEffect { return &underneath{} },
+	"shielded":     func() creatureEffect { return &shielded{} },
 }
 
 func effectTypes() string {
@@ -200,6 +222,37 @@ func (e *gobbled) apply(l *loader, cr *Creature, seat PlayerID) {
 		cr.Gobbled = append(cr.Gobbled, l.g.newInstance(id, seat))
 	}
 }
+
+// underneath puts Creatures underneath it (Carmel Camel): they are discarded when it leaves play.
+type underneath struct {
+	Type  string   `json:"type"`
+	Cards []string `json:"cards"`
+	ids   []string
+}
+
+func (e *underneath) check(l *loader, path string, _ *ScenarioCreature, seat PlayerID) {
+	if len(e.Cards) == 0 {
+		l.bad(path+".cards", "scenario_empty", "under needs at least one card")
+	}
+	e.ids = nil
+	for i, ref := range e.Cards {
+		id, _ := l.place(seat, ref, fmt.Sprintf("%s.cards[%d]", path, i), card.Creature)
+		e.ids = append(e.ids, id)
+	}
+}
+func (e *underneath) apply(l *loader, cr *Creature, seat PlayerID) {
+	for _, id := range e.ids {
+		cr.Under = append(cr.Under, l.g.newInstance(id, seat))
+	}
+}
+
+// shielded means it cannot be targeted by the opponent or attacked until its controller's next turn starts.
+type shielded struct {
+	Type string `json:"type"`
+}
+
+func (e *shielded) check(*loader, string, *ScenarioCreature, PlayerID) {}
+func (e *shielded) apply(_ *loader, cr *Creature, _ PlayerID)          { cr.Shielded = true }
 
 // statMod is a bonus (or penalty) to ATK and DEF that lasts while the Creature is in play.
 type statMod struct {
@@ -337,10 +390,52 @@ func NewFromScenario(cat card.Catalog, cfg Config, s *Scenario) (*Game, error) {
 	if len(l.errs) == 0 {
 		l.checkBoard()
 	}
+	if s.Turn != nil {
+		l.turn(s.Turn)
+	}
 	if len(l.errs) > 0 {
 		return nil, l.refuse()
 	}
 	return g, nil
+}
+
+// turn sets this turn's tallies.
+func (l *loader) turn(t *ScenarioTurn) {
+	st := &l.g.State
+	l.count("turn.spells", t.Spells, 0, 99)
+	l.count("turn.creature_discount", t.CreatureDiscount, 0, 99)
+	l.count("turn.left_burn", t.LeftBurn, 0, maxTokens)
+	for p := range t.Drawn {
+		l.count(fmt.Sprintf("turn.drawn[%d]", p), t.Drawn[p], 0, 999)
+		l.count(fmt.Sprintf("turn.returned[%d]", p), t.Returned[p], 0, 999)
+		for i := range t.Entered[p] {
+			l.count(fmt.Sprintf("turn.entered[%d][%d]", p, i), t.Entered[p][i], 0, 99)
+		}
+	}
+	if t.FreeCost != nil {
+		l.count("turn.free_cost", *t.FreeCost, 0, 99)
+	}
+	if len(t.Played) > 200 {
+		l.bad("turn.played", "scenario_range", "%d cards played this turn is more than a scenario can say", len(t.Played), "value", len(t.Played), "max", 200)
+		return
+	}
+	played := make([]PlayedCard, 0, len(t.Played))
+	for i, pc := range t.Played {
+		id, c := l.resolve(pc.CardID)
+		if c == nil {
+			l.bad(fmt.Sprintf("turn.played[%d].card", i), "scenario_unknown_card", "unknown card %q", pc.CardID, "card", pc.CardID)
+			continue
+		}
+		played = append(played, PlayedCard{CardID: id, Rainbow: pc.Rainbow})
+	}
+	if len(l.errs) > 0 {
+		return
+	}
+	st.SpellsThisTurn, st.Played, st.Drawn, st.Entered, st.Returned = t.Spells, played, t.Drawn, t.Entered, t.Returned
+	st.CreatureDiscount, st.NoCombatDamage, st.Lifesteal, st.LeftBurn = t.CreatureDiscount, t.NoCombatDamage, t.Lifesteal, t.LeftBurn
+	if t.FreeCost != nil {
+		st.FreeCost, st.FreeCostSet = *t.FreeCost, true
+	}
 }
 
 func (l *loader) refuse() error { return &ScenarioError{Problems: l.errs} }
@@ -349,6 +444,8 @@ func (l *loader) refuse() error { return &ScenarioError{Problems: l.errs} }
 func (l *loader) seat(p PlayerID, s *ScenarioSeat, path string) {
 	g, pl := l.g, &l.g.State.Players[p]
 
+	pl.Burn = s.Burn
+	l.count(path+".burn", s.Burn, 0, maxHP)
 	pl.HP = StartingHP
 	if s.HP != 0 {
 		pl.HP = s.HP
