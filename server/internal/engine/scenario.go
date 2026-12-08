@@ -105,8 +105,8 @@ type ScenarioLane struct {
 type ScenarioCreature struct {
 	Card   string `json:"card"`
 	Damage int    `json:"damage,omitempty"`
-	// Exhausted means it is not Ready. It is Flooped unless ExhaustedBy says it Fought ("floop" or "fight"), because a
-	// few cards care which.
+	// Exhausted means it is not Ready. It is Flooped unless ExhaustedBy says how: "floop" (the default), "fight" (it Fought)
+	// or "exhaust" (an effect exhausted it, as Deforestation does), because a few cards care which.
 	Exhausted   bool              `json:"exhausted,omitempty"`
 	ExhaustedBy string            `json:"exhausted_by,omitempty"`
 	Effects     []json.RawMessage `json:"effects,omitempty"` // { "type": "...", ... }, see creatureEffects
@@ -597,12 +597,14 @@ func (l *loader) status(path string, exhausted bool, by string) Status {
 	switch {
 	case !exhausted && by != "":
 		l.bad(path+".exhausted_by", "scenario_exhausted", "exhausted_by is only for an exhausted card: set exhausted to true")
-	case by != "" && by != "floop" && by != "fight":
-		l.bad(path+".exhausted_by", "scenario_exhausted", "exhausted_by is \"floop\" or \"fight\", not %q", by, "value", by)
+	case by != "" && by != "floop" && by != "fight" && by != "exhaust":
+		l.bad(path+".exhausted_by", "scenario_exhausted", "exhausted_by is \"floop\", \"fight\" or \"exhaust\", not %q", by, "value", by)
 	case !exhausted:
 		return Ready
 	case by == "fight":
 		return Fought
+	case by == "exhaust":
+		return Exhausted
 	}
 	return Flooped
 }

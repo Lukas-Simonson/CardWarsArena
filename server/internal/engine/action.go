@@ -117,6 +117,7 @@ const (
 	EvActions   EventKind = "actions"   // Actions were gained
 	EvBurn      EventKind = "burn"      // a burn token went onto the Creature Card in Lane, or onto Player when Card is 0
 	EvFloop     EventKind = "floop"     // a card Flooped
+	EvExhaust   EventKind = "exhaust"   // a Creature was exhausted by an effect (not Flooped, not Fought)
 	EvActivate  EventKind = "activate"  // an activated ability was used
 	EvDiscard   EventKind = "discard"   // a card was discarded from hand
 	EvSteal     EventKind = "steal"     // a card was taken from the opponent's hand

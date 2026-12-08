@@ -215,6 +215,7 @@ export function describeEvent(ctx, e) {
     case "deck_top": return t("event.deck_top", p);
     case "actions": return t("event.actions", p);
     case "floop": return t("event.floop", p);
+    case "exhaust": return t("event.exhaust", p);
     case "activate": return t("event.activate", p);
     case "discard": return t("event.discard", p);
     case "steal": return t("event.steal", p);

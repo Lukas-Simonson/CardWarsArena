@@ -53,8 +53,8 @@ func seen(g *engine.Game, skip map[string]bool, stats bool) []string {
 				line += fmt.Sprintf(" building %s ex %v", b.CardID, b.Status != engine.Ready)
 			}
 			if c := l.Creature; c != nil {
-				line += fmt.Sprintf(" creature %s dmg %d ex %v burn %d tokens %d gobbled %s under %s shielded %v",
-					c.CardID, c.Damage, c.Status != engine.Ready, c.Burn, c.Tokens, ids(c.Gobbled, true), ids(c.Under, true), c.Shielded)
+				line += fmt.Sprintf(" creature %s dmg %d status %s burn %d tokens %d gobbled %s under %s shielded %v",
+					c.CardID, c.Damage, c.Status, c.Burn, c.Tokens, ids(c.Gobbled, true), ids(c.Under, true), c.Shielded)
 				if stats { // some cards' ATK or DEF depends on this turn's tallies, which a snapshot says it did not write
 					line += fmt.Sprintf(" atk %d def %d", g.Attack(engine.PlayerID(p), i), g.Defense(engine.PlayerID(p), i))
 				}

@@ -73,7 +73,7 @@ function startOfTurnMs(late) {
 }
 
 /** The transform the renderer gives a Creature in each status (see .tile .at). */
-const STATUS_XF = { ready: "rotate(0deg) scale(1)", flooped: "rotate(-90deg) scale(0.7)", fought: "rotate(90deg) scale(0.7)" };
+const STATUS_XF = { ready: "rotate(0deg) scale(1)", flooped: "rotate(-90deg) scale(0.7)", fought: "rotate(90deg) scale(0.7)", exhausted: "rotate(90deg) scale(0.7)" };
 const xfOf = (status) => STATUS_XF[status] ?? STATUS_XF.ready;
 
 /** The rotation (degrees) and scale a status transform from STATUS_XF stands for. */

@@ -283,7 +283,7 @@ never see in a view (a Creature that entered play and returned to a hand in the
 same action). An opponent's `draw` has neither.
 Kinds: `mulligan`, `keep_hand`, `turn_start`, `draw`, `play`, `replace`,
 `attack`, `damage`, `hp_loss`, `heal` (a Creature healed `amount`), `hp_gain` (a player healed `amount`), `die`, `game_over`, `move`, `flip`, `ready`,
-`bounce`, `destroy`, `return`, `deck_top`, `actions`, `floop`, `activate`,
+`bounce`, `destroy`, `return`, `deck_top`, `actions`, `floop`, `exhaust` (a Creature was exhausted by an effect, `card` and `lane`; not Flooped), `activate`,
 `discard`, `steal`, `abilities`, `reveal` (a card in hand was shown), `remove` (the card `card`, owned by `player`, was removed from the game), `freeze` and `thaw` (a Landscape, `player` and `lane`, got or lost its frozen token), `burn` (a burn token went onto the Creature `card` in `lane`, or onto the player `player` when `card` is 0), `under` (the Creature `card`, owned by `player`, went underneath the Camel in `lane`, or underneath the Creature that replaced it when it has Gobble) and `retype` (a Landscape, `player` and `lane`, changed type: `amount` is 1 + its index in the list under the `question.landscape` question). Events are for
 animation and the game log only: the view is always authoritative.
 

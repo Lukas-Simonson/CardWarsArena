@@ -143,6 +143,7 @@ func TestScenarioExhausted(t *testing.T) {
 		{`"exhausted":false,`, ``, Ready, Ready},
 		{`"exhausted":true,"exhausted_by":"fight",`, `,"exhausted":true`, Fought, Flooped},
 		{`"exhausted":true,"exhausted_by":"floop",`, ``, Flooped, Ready},
+		{`"exhausted":true,"exhausted_by":"exhaust",`, ``, Exhausted, Ready},
 	} {
 		gc, gb := status(c.creature, c.building)
 		if gc != c.wantC || gb != c.wantB {
@@ -785,5 +786,32 @@ func TestRecordingsSayWhenTheyMayNotReplayTheSame(t *testing.T) {
 	rec.DataVersion = "now"
 	if _, _, err = rec.Play(cat, cfg); !errors.As(err, &re) || re.DataChanged {
 		t.Errorf("with the same data it is not blamed on it: %v", err)
+	}
+}
+
+func TestExhaustingByAnEffectIsNotFlooping(t *testing.T) {
+	// the snapshot says how a Creature is exhausted, so a position written mid-game keeps it
+	doc := strings.Replace(scenarioJSON(), `"damage":1,`, `"damage":1,"exhausted":true,"exhausted_by":"exhaust",`, 1)
+	doc = strings.Replace(doc, `"exhausted":true,"exhausted":true`, `"exhausted":true`, 1)
+	g, err := load(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := g.State.Players[0].Lanes[0].Creature
+	if c.Status != Exhausted {
+		t.Fatalf("status %s", c.Status)
+	}
+	s, dropped, err := g.Snapshot()
+	if err != nil || len(dropped) != 0 || s.Players[0].Lanes[0].Creature.ExhaustedBy != "exhaust" {
+		t.Fatalf("snapshot: %v %v %+v", err, dropped, s.Players[0].Lanes[0].Creature)
+	}
+	raw, _ := json.Marshal(s)
+	again, err := load(string(raw))
+	if err != nil || again.State.Players[0].Lanes[0].Creature.Status != Exhausted {
+		t.Errorf("written and read again: %v", err)
+	}
+	// it is exhausted (it cannot Fight) but not Flooped (nothing that counts Flooped Creatures counts it, and it can be replaced)
+	if c.Status == Flooped || g.atk(pos{0, 0}) != 4+1+1 {
+		t.Errorf("atk %d", g.atk(pos{0, 0}))
 	}
 }
