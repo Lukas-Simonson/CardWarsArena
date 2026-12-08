@@ -6,3 +6,4 @@ COPY js /srv/js
 COPY img /srv/img
 COPY locales /srv/locales
 COPY stats /srv/stats
+COPY scenario /srv/scenario

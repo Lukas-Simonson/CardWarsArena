@@ -1,0 +1,84 @@
+{
+  "name": "Blood Bath: with no card of cost 2 or more the damage is dealt at once",
+  "note": "From marceline_test.go: TestBloodBathAndBumsAwayLetTheOpponentPayInstead.",
+  "scenario": {
+    "version": 1,
+    "seed": 1,
+    "players": [
+      {
+        "deck_list": [
+          {
+            "card": "blood-bath",
+            "count": 2
+          },
+          {
+            "card": "bums-away"
+          }
+        ],
+        "hero": "marceline",
+        "hand": [
+          "blood-bath"
+        ],
+        "lanes": [
+          {
+            "landscape": "useless_swamp"
+          },
+          {
+            "landscape": "useless_swamp"
+          },
+          {
+            "landscape": "nice_lands"
+          },
+          {
+            "landscape": "nice_lands"
+          }
+        ]
+      },
+      {
+        "deck_list": [
+          {
+            "card": "pony"
+          }
+        ],
+        "hero": "finn",
+        "hand": [
+          "pony"
+        ],
+        "lanes": [
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "seat": 0,
+      "do": "play_card",
+      "card": "blood-bath",
+      "lane": 0
+    }
+  ],
+  "expect": {
+    "question": "",
+    "players": [
+      {},
+      {
+        "hp": 20,
+        "hand": [
+          "pony"
+        ]
+      }
+    ]
+  }
+}

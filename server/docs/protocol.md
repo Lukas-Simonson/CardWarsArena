@@ -113,12 +113,13 @@ The server sends no prose a player has to read: it sends what went wrong as code
 in the player's language. An `error` has
 
 - `code`: the kind: `bad_request`, `unknown_deck`, `deck_not_playable`, `room_not_found`, `room_full`, `not_in_room`,
-  `already_in_room`, `bad_token`, `illegal_action`, `game_not_started`, `server_full`, `rate_limited`, `stale_state`.
+  `already_in_room`, `bad_token`, `illegal_action`, `game_not_started`, `server_full`, `rate_limited`, `stale_state`,
+  `wrong_room_kind`, `sandbox_off`, `bad_scenario`, `bad_log` (see "Sandbox").
 - `reason` (when there is one): exactly what. For `illegal_action` it is the rule that was broken: `game_over`,
   `wrong_phase`, `not_your_turn`, `already_decided`, `no_mulligan`, `unknown_action`, `no_such_card`, `bad_lane`,
   `no_actions`, `landscapes`, `flooped`, `deck_empty`, `no_attacker`, `first_turn`, `not_playable`, `cannot_attack`,
   `no_target`, `not_ready`, `no_ability`, `pending`, `no_pending`, `bad_target`, `condition`, `choice`, `no_choice`,
-  `limit`, `option_required`, `no_floop`, `frozen`, `not_frozen`, `no_replace`, `inert`. For `bad_request` it is `not_text`,
+  `limit`, `option_required`, `edit_not_now`, `edit_bad`, `bad_at`, `snapshot_not_now`, `no_floop`, `frozen`, `not_frozen`, `no_replace`, `inert`. For `bad_request` it is `not_text`,
   `invalid_json` (`detail`), `action_required`, `unknown_message_type` (`type`), `unknown_bot` (`name`, `bots`). For
   `unknown_deck` it is `no_deck_matches` (`query`), `deck_ambiguous` (`query`, `decks`), `deck_not_found`,
   `sign_in_required` or `no_bot_deck`; for `deck_not_playable`, `problems` lists the deck's problems (see below).
@@ -285,6 +286,68 @@ Kinds: `mulligan`, `keep_hand`, `turn_start`, `draw`, `play`, `replace`,
 `bounce`, `destroy`, `return`, `deck_top`, `actions`, `floop`, `activate`,
 `discard`, `steal`, `abilities`, `reveal` (a card in hand was shown), `remove` (the card `card`, owned by `player`, was removed from the game), `freeze` and `thaw` (a Landscape, `player` and `lane`, got or lost its frozen token), `burn` (a burn token went onto the Creature `card` in `lane`, or onto the player `player` when `card` is 0), `under` (the Creature `card`, owned by `player`, went underneath the Camel in `lane`, or underneath the Creature that replaced it when it has Gobble) and `retype` (a Landscape, `player` and `lane`, changed type: `amount` is 1 + its index in the list under the `question.landscape` question). Events are for
 animation and the game log only: the view is always authoritative.
+
+## Sandbox
+
+A **sandbox** is a room that starts from a [scenario](scenario.md) (a position written as JSON) and accepts **edits**, for testing a
+card or the UI and reproducing a bug. The room's kind is fixed when it is made: a sandbox cannot become a normal room, a normal
+room cannot become one, and a sandbox code cannot be used with `join` (nor a normal code with `join_sandbox`), so the rule-bypassing
+edits can never reach a real match. Nothing in a sandbox is counted in the statistics. It is on by default; `-sandbox=false`
+(`CARDWARS_SANDBOX=0`) turns it off, and `create_sandbox` is then answered with `sandbox_off`.
+
+| Client message | Fields | What it does |
+|---|---|---|
+| `create_sandbox` | `scenario` (the document), `log` (optional), `name` | makes the room and seats you in seat 0. With a `log` the game is built by replaying it (see "Recordings" below). The game exists at once, in the main phase at the start of the scenario's turn, so you can play your seat before anyone joins |
+| `join_sandbox` | `room`, `name` | takes seat 1 (no deck: the scenario has them). Join from a second browser tab to play both seats |
+| `edit` | `edit`, `seq` | changes the game without the rules (below). Either seat may; `seq` makes it stale-checked like an action |
+| `export` | `at` (optional) | answers with an `exported` message: the game so far as a recording (below). `at` keeps only the first that many log entries |
+| `export_position` | | answers with a `position` message: the game now as a **new scenario** (`position`) and what it could not write exactly (`dropped`, absent when nothing; each `{ "code": "snapshot_dropped", "params": { "path" }, "text" }`). Only at a clean point (`illegal_action` / `snapshot_not_now` otherwise). Both seats' hands and the deck order are in it. See [scenario.md](scenario.md#writing-a-position-the-snapshot) |
+| `undo` | `seq` | takes back the last action or edit. Either seat may; stale-checked like an action. Refused with `illegal_action` / `nothing_to_undo` when nothing has been done since the scenario |
+| `action`, `leave`, `rejoin` | | as in any room: the real rules apply to every action |
+
+A sandbox room keeps a **log**: the scenario, and in order every action and edit that succeeded since, from either seat. The scenario, its
+seed and the log reproduce the game exactly, because the engine is deterministic (`engine.Replay`). An `update` in a sandbox room carries
+`log`, how many entries there are (what `undo` can take back; absent when 0). `undo` builds the game again from the scenario and the log
+without its last entry, so every earlier state comes back exactly, edits included, and play goes on from there. An empty log is valid. A
+game's log is capped at 5000 entries (`illegal_action` / `log_full` after that).
+
+**Recordings, export, import and fork.** A recording is `{ "version": 1, "scenario": {...}, "log": [...] }`: the scenario exactly as it was given (the room
+keeps the JSON it was sent) and the log. `export` answers with `{ "type": "exported", "export": <recording> }` to the asking seat only, and changes nothing. With
+`at: k` it is the recording as it was after the first k entries (`illegal_action` / `bad_at` when k is not in 0 to the log's length). **Import** is
+`create_sandbox` with a `log` beside the `scenario`: the room is built by replaying it, its log is that log (so it can be undone entry by entry), and an entry
+that cannot be applied refuses the whole thing with an error `bad_log` (reason `log_entry_failed`, `params.index` the 0-based entry, `params.detail` why) and
+creates nothing. **Fork** is an export at a point followed by an import of that: the new room continues from there and the original is untouched. A
+recording is sent in one message, so one over 64 KiB cannot be imported. The recording's JSON is in `engine.Recording` (`recording.go`).
+
+`hello` carries `data_version`, the version of the card data the server runs on. An export is stamped with it (`data_version`) and with `end`, the fingerprint of where
+the log ends; an import (`create_sandbox` with a `log`) takes them back as `data_version` and `end`. A mismatch is not an error: `joined` carries `warnings`, a list of
+problems (`scenario_alias`, `scenario_data_version`, `recording_data_version`, `recording_diverged`; see [scenario.md](scenario.md#versions-stamps-and-renamed-cards)), and the
+game is made anyway. An entry that cannot be applied is `bad_log` as before, with `params.data_changed` when the recording was made on other card data.
+
+`joined` carries `"sandbox": true`. Each seat is sent its own view, as always: a seat does not see the other's hand.
+
+A scenario that is refused is answered with an `error` of code `bad_scenario`, `reason` the code of the first problem (see the table
+in [scenario.md](scenario.md#what-is-refused)), `message` its English text, and `params`: that problem's params (`path` says where in
+the document) and `problems`, the list of every problem found (up to 20, each `{ "code", "params", "text" }`). Nothing is created.
+
+An **edit** is one of these `kind`s, each leaving the game legal or being refused with nothing changed (an error `bad_scenario`
+with a `path` when what it builds is wrong, `illegal_action` with `edit_not_now` or `edit_bad` otherwise):
+
+| `kind` | Fields | Effect |
+|---|---|---|
+| `give` | `seat`, `card` | a new copy of the card goes into the seat's hand |
+| `put` | `seat`, `lane`, and `creature` or `building` (as in a scenario: `card`, `damage`, `exhausted`, `effects`) | it replaces the Creature (or Building) in that Lane. A Creature that would be dead is refused |
+| `set_hp` | `seat`, `hp` (1 to 999) | the seat's Hit Points |
+| `set_actions` | `actions` (0 to 20) | the active seat's Actions left |
+| `set_landscape` | `seat`, `lane`, `landscape`, `face_down`, `frozen` | the Landscape's type and state |
+
+An edit pays no cost, fires no trigger and announces nothing (the next `update` simply shows the new position; `seq` goes up by one).
+The deck-list rule of a scenario does not apply: an edit may bring in any modelled card. Nothing can be edited while a question is open,
+a card is waiting to be played, a Fight is being settled or the game is over (`edit_not_now`).
+
+Limits: at most `MaxSandboxesPerAddr` (5) sandbox rooms per address and `MaxSandboxes` (100) in all, within `MaxRooms`; an idle room is removed
+after the usual `RoomTTL`. The address is the first `X-Forwarded-For` entry (the Caddy image sets it) or the connection's. A message may be at
+most 64 KiB, which is the practical limit of a scenario sent with `create_sandbox`.
 
 ## Statistics
 

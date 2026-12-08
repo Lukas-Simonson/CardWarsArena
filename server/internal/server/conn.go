@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -15,7 +17,7 @@ import (
 )
 
 const (
-	maxMessageBytes = 16 << 10
+	maxMessageBytes = 64 << 10 // a sandbox scenario is the largest thing a client sends
 	sendBuffer      = 256
 	maxViolations   = 25 // consecutive rate-limited messages before we hang up
 	writeTimeout    = 10 * time.Second
@@ -30,6 +32,9 @@ type client struct {
 	stop context.CancelFunc
 	// user is who the connection signed in as when it opened, if anyone.
 	user *store.User
+	// addr is where the connection came from (the first X-Forwarded-For entry behind the web image's proxy), for the
+	// limit on sandbox rooms per address.
+	addr string
 
 	mu    sync.Mutex
 	room  *Room
@@ -120,7 +125,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	if u, ok := s.cfg.Auth.Identify(r); ok {
 		user = &u
 	}
-	c := &client{srv: s, conn: conn, user: user, send: make(chan ServerMsg, sendBuffer), stop: cancel, bucket: newTokenBucket(s.cfg.Burst, s.cfg.MessagesPerSecond)}
+	c := &client{srv: s, conn: conn, user: user, addr: clientAddr(r), send: make(chan ServerMsg, sendBuffer), stop: cancel, bucket: newTokenBucket(s.cfg.Burst, s.cfg.MessagesPerSecond)}
 	defer func() {
 		cancel()
 		if room, token := c.membership(); room != nil {
@@ -129,7 +134,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		conn.CloseNow()
 	}()
 	go c.writer(ctx)
-	c.Send(ServerMsg{Type: MsgHello, Protocol: ProtocolVersion})
+	c.Send(ServerMsg{Type: MsgHello, Protocol: ProtocolVersion, DataVersion: s.dataVersion})
 
 	for {
 		typ, data, err := conn.Read(ctx)
@@ -158,6 +163,19 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		}
 		c.dispatch(m)
 	}
+}
+
+// clientAddr is the address a request came from: the first X-Forwarded-For entry when there is one (the Caddy image sets
+// it and does not trust the client's own), else the connection's.
+func clientAddr(r *http.Request) string {
+	if f, _, _ := strings.Cut(r.Header.Get("X-Forwarded-For"), ","); strings.TrimSpace(f) != "" {
+		return strings.TrimSpace(f)
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
 }
 
 func (c *client) dispatch(m ClientMsg) {
@@ -200,6 +218,73 @@ func (c *client) dispatch(m ClientMsg) {
 			return
 		}
 		c.setMembership(room, token)
+	case MsgCreateSandbox:
+		if r, _ := c.membership(); r != nil {
+			c.fail(fail(ErrAlreadyInRoom, "leave your current room first"))
+			return
+		}
+		room, token, err := s.createSandbox(c, c.user, c.addr, m)
+		if err != nil {
+			c.fail(err)
+			return
+		}
+		c.setMembership(room, token)
+	case MsgJoinSandbox:
+		if r, _ := c.membership(); r != nil {
+			c.fail(fail(ErrAlreadyInRoom, "leave your current room first"))
+			return
+		}
+		room := s.room(m.Room)
+		if room == nil {
+			c.fail(fail(ErrRoomNotFound, "no such room"))
+			return
+		}
+		token, err := room.joinSandbox(c, cleanName(m.Name, "Player"), avatarOf(c.user))
+		if err != nil {
+			c.fail(err)
+			return
+		}
+		c.setMembership(room, token)
+	case MsgEdit:
+		room, token := c.membership()
+		if room == nil {
+			c.fail(fail(ErrNotInRoom, "join or create a room first"))
+			return
+		}
+		if m.Edit == nil {
+			c.fail(failBecause(ErrBadRequest, problem.New("edit_required", "edit is required")))
+			return
+		}
+		if err := room.edit(token, *m.Edit, m.Seq); err != nil {
+			c.fail(err)
+		}
+	case MsgExportPosition:
+		room, token := c.membership()
+		if room == nil {
+			c.fail(fail(ErrNotInRoom, "join or create a room first"))
+			return
+		}
+		if err := room.exportPosition(token); err != nil {
+			c.fail(err)
+		}
+	case MsgExport:
+		room, token := c.membership()
+		if room == nil {
+			c.fail(fail(ErrNotInRoom, "join or create a room first"))
+			return
+		}
+		if err := room.export(token, m.At); err != nil {
+			c.fail(err)
+		}
+	case MsgUndo:
+		room, token := c.membership()
+		if room == nil {
+			c.fail(fail(ErrNotInRoom, "join or create a room first"))
+			return
+		}
+		if err := room.undo(token, m.Seq); err != nil {
+			c.fail(err)
+		}
 	case MsgRejoin:
 		if r, _ := c.membership(); r != nil {
 			c.fail(fail(ErrAlreadyInRoom, "leave your current room first"))

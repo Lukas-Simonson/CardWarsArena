@@ -117,6 +117,11 @@ Cards come from two places, and neither is edited the obvious way:
   the build; update it deliberately if a deck really changes.
 - `server/data/effects/*.json` holds the hand-written rules for each card, in the effect language described in
   `server/docs/effects.md`. A card without an entry there is "unmodelled": the server only lets it be played with `-dev`.
+- **Scenarios:** a position to start a game from (for testing a card or reproducing a bug) is JSON, documented in
+  [`server/docs/scenario.md`](server/docs/scenario.md). A new mechanic that lives on a Creature adds one effect type there.
+  If a card's **id changes** (it is the slug of the name, so a name fix does it), add the old id to `server/data/aliases.json` so scenarios written before still load.
+  A card interaction can be a **scenario case** (a position, the actions, what should be true after): a JSON file in
+  `server/internal/engine/testdata/scenarios/`, run by `go test`; see [`server/docs/scenario-tests.md`](server/docs/scenario-tests.md).
 
 Translations of the cards are separate, in `server/data/i18n/<tag>/`, and the importer never overwrites them: see Translating.
 

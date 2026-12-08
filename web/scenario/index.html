@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Card Wars Arena scenario sandbox</title>
+<link rel="icon" type="image/svg+xml" href="../img/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Patrick+Hand&display=swap">
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="scenario.css">
+</head>
+<body class="wood">
+<main>
+  <header>
+    <h1 class="h">Scenario sandbox</h1>
+    <p class="intro">Paste a scenario (a position written as JSON), or a game you exported, to start a game from it with the real rules. You play the first
+      seat here; open the link it gives you in a second tab to play the other. Nothing in a sandbox is counted.
+      The format is in <code>server/docs/scenario.md</code>.</p>
+  </header>
+
+  <section class="parch" id="write">
+    <label for="text" class="h2">Scenario</label>
+    <textarea id="text" spellcheck="false" autocomplete="off" aria-describedby="problems" placeholder='{ "version": 1, "players": [ ... ] }'></textarea>
+    <div class="row">
+      <button type="button" id="start" class="btn-green">Start</button>
+      <button type="button" id="example" class="btn-steel small">Load an example</button>
+      <span id="status" class="muted" role="status"></span>
+    </div>
+    <div id="problems" role="alert"></div>
+  </section>
+
+  <section class="parch" id="made" hidden>
+    <h2 class="h2">Room <span id="room" class="code"></span></h2>
+    <div id="notes" class="notes"></div>
+    <p>You are in the first seat. Open this link in a <b>second tab</b> to play the other seat:</p>
+    <p><input id="link" readonly aria-label="Link for the second tab"> <button type="button" id="copy" class="btn-steel small">Copy</button></p>
+    <div class="row">
+      <button type="button" id="play" class="btn-green">Play the first seat here</button>
+      <button type="button" id="again" class="btn-steel small">Leave and start another</button>
+    </div>
+  </section>
+</main>
+<script type="module" src="scenario.js"></script>
+</body>
+</html>

@@ -1,0 +1,94 @@
+{
+  "name": "A Creature cannot be played onto a frozen Landscape",
+  "note": "From the frozen-token rules (docs/effects.md, Frozen tokens). A refused action changes nothing.",
+  "scenario": {
+    "version": 1,
+    "seed": 1,
+    "players": [
+      {
+        "hero": "finn",
+        "deck_list": [
+          {
+            "card": "pony"
+          }
+        ],
+        "hand": [
+          "pony"
+        ],
+        "lanes": [
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield",
+            "frozen": true
+          },
+          {
+            "landscape": "cornfield"
+          }
+        ]
+      },
+      {
+        "deck_list": [
+          {
+            "card": "wall-of-ears",
+            "count": 3
+          }
+        ],
+        "lanes": [
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "seat": 0,
+      "do": "play_card",
+      "card": "pony",
+      "lane": 2,
+      "fails": "frozen",
+      "note": "Lane 3 (index 2) is frozen"
+    },
+    {
+      "seat": 0,
+      "do": "play_card",
+      "card": "pony",
+      "lane": 1,
+      "note": "another Lane is fine",
+      "expect": {
+        "players": [
+          {
+            "hand": [],
+            "lanes": [
+              {},
+              {
+                "creature": {
+                  "card": "pony"
+                }
+              },
+              {
+                "creature": null,
+                "frozen": true
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
