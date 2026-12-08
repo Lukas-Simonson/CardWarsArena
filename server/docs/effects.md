@@ -471,3 +471,10 @@ Flooped position at the bottom of a Landscape"; a Creature that Fights is turned
   and labels it "Exhausted".
 
 `exhausted` in a target, a count or a condition means any of the three.
+
+## Choosing a Building in a Lane with extra Buildings
+
+With Burly Lumberjack a Lane holds a main Building and a list of extra ones (`Lane.Extra`). A target of `"what": "building"` offers **each** of them: the Lane's
+own Building as a ref with no `card`, and each extra one with its `card` (its uid), because they can share a name and the Lane alone does not say which. The ops that
+act on a chosen Building (`move_building`, `destroy_building`) take exactly that one (`Lane.takeBuildingRef`); when the Lane's own Building leaves, the first extra one
+takes its place, and when an extra one leaves the rest stay where they are. Lumbercaddy, Archer Danica, Archer Dan, Volcano and Reclaim Landscape all work this way.

@@ -1,0 +1,139 @@
+{
+  "name": "A choice of Building still names the Lane's own Building with no card",
+  "note": "#128, the case that always worked: a target with no card is the Lane's own Building.",
+  "scenario": {
+    "version": 1,
+    "seed": 128,
+    "actions": 6,
+    "turn": {
+      "number": 3
+    },
+    "players": [
+      {
+        "hero": "cake",
+        "deck_list": [
+          {
+            "card": "lumbercaddy"
+          },
+          {
+            "card": "burly-lumberjack"
+          },
+          {
+            "card": "farmhouse"
+          },
+          {
+            "card": "blood-castle",
+            "count": 2
+          },
+          {
+            "card": "pony"
+          }
+        ],
+        "hand": [
+          "blood-castle",
+          "blood-castle"
+        ],
+        "lanes": [
+          {
+            "landscape": "cornfield",
+            "creature": {
+              "card": "lumbercaddy"
+            }
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield",
+            "creature": {
+              "card": "burly-lumberjack"
+            },
+            "building": {
+              "card": "farmhouse"
+            }
+          }
+        ]
+      },
+      {
+        "hero": "finn",
+        "deck_list": [
+          {
+            "card": "wall-of-ears",
+            "count": 3
+          }
+        ],
+        "hand": [
+          "wall-of-ears"
+        ],
+        "lanes": [
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "seat": 0,
+      "do": "play_card",
+      "card": "blood-castle",
+      "lane": 3
+    },
+    {
+      "seat": 0,
+      "do": "floop",
+      "lane": 0,
+      "source": "creature",
+      "targets": [
+        [
+          {
+            "kind": "building",
+            "player": 0,
+            "lane": 3
+          }
+        ],
+        [
+          {
+            "kind": "lane",
+            "player": 0,
+            "lane": 1
+          }
+        ]
+      ],
+      "expect": {
+        "players": [
+          {
+            "lanes": [
+              {},
+              {
+                "building": {
+                  "card": "farmhouse"
+                }
+              },
+              {},
+              {
+                "building": {
+                  "card": "blood-castle"
+                },
+                "extra": []
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

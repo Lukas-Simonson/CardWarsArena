@@ -107,7 +107,14 @@ func (g *Game) candidates(spec card.TargetSpec, c effCtx, given [][]TargetRef) [
 						(!spec.Tokens || cr.Tokens > 0) && !(spec.NotSelf && cr == c.creature) && (!spec.Burning || cr.Burn > 0)
 				}
 			case "building":
-				ok = l.Building != nil
+				// The Lane's Building is chosen as a ref with no card; each extra Building Burly Lumberjack allows is named by its own
+				// card, so a Lane's Buildings can each be chosen (they may share a name).
+				if l.Building != nil {
+					out = append(out, TargetRef{Kind: spec.What, Player: p, Lane: lane})
+					for _, x := range l.Extra {
+						out = append(out, TargetRef{Kind: spec.What, Player: p, Lane: lane, Card: x.UID})
+					}
+				}
 			case "landscape":
 				ok = true
 				if spec.Landscape != "" && (l.FaceDown || l.Landscape != spec.Landscape) {
@@ -744,7 +751,7 @@ func (g *Game) runOps(ops []card.Op, c effCtx, given [][]TargetRef) []Event {
 		case "move_building":
 			from, to := slotRefs(op.Slot, given), slotRefs(op.Slot2, given)
 			if len(from) == 1 && len(to) == 1 {
-				ev = append(ev, g.moveBuilding(pos{from[0].Player, from[0].Lane}, to[0].Lane)...)
+				ev = append(ev, g.moveBuilding(from[0], to[0].Lane)...)
 			}
 		case "flip_landscape":
 			if op.Tracked {
@@ -763,7 +770,7 @@ func (g *Game) runOps(ops []card.Op, c effCtx, given [][]TargetRef) []Event {
 		case "destroy_building":
 			for _, r := range slotRefs(op.Slot, given) {
 				l := &g.State.Players[r.Player].Lanes[r.Lane]
-				if b := l.takeBuilding(); b != nil {
+				if b := l.takeBuildingRef(r.Card); b != nil {
 					g.State.Players[b.Owner].Discard = append(g.State.Players[b.Owner].Discard, b.Instance)
 					ev = append(ev, Event{Kind: EvDestroy, Player: r.Player, Card: b.UID, Lane: r.Lane})
 				}
@@ -1123,15 +1130,17 @@ func (g *Game) moveCreature(from, to pos) []Event {
 }
 
 // moveBuilding moves a Building to a Lane on its controller's side that has none.
-func (g *Game) moveBuilding(from pos, lane int) []Event {
-	pl := &g.State.Players[from.P]
-	b := pl.Lanes[from.Lane].Building
-	if b == nil || lane == from.Lane || pl.Lanes[lane].Building != nil {
+func (g *Game) moveBuilding(from TargetRef, lane int) []Event {
+	pl := &g.State.Players[from.Player]
+	if lane < 0 || lane >= NumLanes || lane == from.Lane || pl.Lanes[lane].Building != nil {
 		return nil
 	}
-	pl.Lanes[from.Lane].takeBuilding()
+	b := pl.Lanes[from.Lane].takeBuildingRef(from.Card)
+	if b == nil {
+		return nil
+	}
 	pl.Lanes[lane].Building = b
-	return []Event{{Kind: EvMove, Player: from.P, Card: b.UID, Lane: lane}}
+	return []Event{{Kind: EvMove, Player: from.Player, Card: b.UID, Lane: lane}}
 }
 
 // copyFloop (Schoolhouse): the controller's Creature in the source's Lane

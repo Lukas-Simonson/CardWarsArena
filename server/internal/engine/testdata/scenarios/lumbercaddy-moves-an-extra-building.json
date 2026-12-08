@@ -1,0 +1,149 @@
+{
+  "name": "Lumbercaddy can move an extra Building that Burly Lumberjack allows",
+  "note": "#128. The two Blood Castles share a name and are extra Buildings in the Lane with Burly Lumberjack; each can be chosen, and moving one leaves the Farmhouse and the other Castle where they were.",
+  "scenario": {
+    "version": 1,
+    "seed": 128,
+    "actions": 6,
+    "turn": {
+      "number": 3
+    },
+    "players": [
+      {
+        "hero": "cake",
+        "deck_list": [
+          {
+            "card": "lumbercaddy"
+          },
+          {
+            "card": "burly-lumberjack"
+          },
+          {
+            "card": "farmhouse"
+          },
+          {
+            "card": "blood-castle",
+            "count": 2
+          },
+          {
+            "card": "pony"
+          }
+        ],
+        "hand": [
+          "blood-castle",
+          "blood-castle"
+        ],
+        "lanes": [
+          {
+            "landscape": "cornfield",
+            "creature": {
+              "card": "lumbercaddy"
+            }
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield",
+            "creature": {
+              "card": "burly-lumberjack"
+            },
+            "building": {
+              "card": "farmhouse"
+            }
+          }
+        ]
+      },
+      {
+        "hero": "finn",
+        "deck_list": [
+          {
+            "card": "wall-of-ears",
+            "count": 3
+          }
+        ],
+        "hand": [
+          "wall-of-ears"
+        ],
+        "lanes": [
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "seat": 0,
+      "do": "play_card",
+      "card": "blood-castle",
+      "lane": 3
+    },
+    {
+      "seat": 0,
+      "do": "play_card",
+      "card": "blood-castle",
+      "lane": 3
+    },
+    {
+      "seat": 0,
+      "do": "floop",
+      "lane": 0,
+      "source": "creature",
+      "targets": [
+        [
+          {
+            "kind": "building",
+            "player": 0,
+            "lane": 3,
+            "card": "blood-castle"
+          }
+        ],
+        [
+          {
+            "kind": "lane",
+            "player": 0,
+            "lane": 1
+          }
+        ]
+      ],
+      "note": "move one of the two Blood Castles to Lane 2",
+      "expect": {
+        "players": [
+          {
+            "lanes": [
+              {},
+              {
+                "building": {
+                  "card": "blood-castle"
+                }
+              },
+              {},
+              {
+                "building": {
+                  "card": "farmhouse"
+                },
+                "extra": [
+                  "blood-castle"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

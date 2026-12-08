@@ -102,6 +102,7 @@ export function sources(legal) {
 export function tokenOfRef(r) {
   if (r.kind === "hand_card") return `hand_card:${r.card}`;
   if (r.kind === "discard_card") return `discard_card:${r.player}:${r.card}`;
+  if (r.kind === "building" && r.card) return `building:${r.player}:${r.lane ?? 0}:${r.card}`; // an extra Building (Burly Lumberjack), by its card
   return `${r.kind}:${r.player}:${r.lane ?? 0}`;
 }
 
@@ -112,6 +113,7 @@ export function parseToken(t) {
     case "dest": return { kind: "dest", lane: Number(p[1]) };
     case "hand_card": return { kind: "hand_card", uid: Number(p[1]) };
     case "discard_card": return { kind: "discard_card", player: Number(p[1]), uid: Number(p[2]) };
+    case "building": return { kind: "building", player: Number(p[1]), lane: Number(p[2]), ...(p[3] !== undefined && { uid: Number(p[3]) }) };
     default: return { kind: p[0], player: Number(p[1]), lane: Number(p[2]) };
   }
 }

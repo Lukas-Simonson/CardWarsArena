@@ -427,3 +427,24 @@ test("a group followed by another slot: the Creature and the amount, then where 
   assert.ok(p.pick("creature:0:2"));
   assert.deepEqual(p.result().targets, [[], [c(1, 0)], [c(0, 2)]]);
 });
+
+test("each Building in a Lane is its own token: the Lane's own, and each extra one by its card", () => {
+  assert.equal(tokenOfRef({ kind: "building", player: 0, lane: 3 }), "building:0:3", "the Lane's own Building has no card");
+  assert.equal(tokenOfRef({ kind: "building", player: 0, lane: 3, card: 41 }), "building:0:3:41");
+  assert.deepEqual(parseToken("building:0:3"), { kind: "building", player: 0, lane: 3 });
+  assert.deepEqual(parseToken("building:0:3:41"), { kind: "building", player: 0, lane: 3, uid: 41 });
+  assert.notEqual(tokenOfRef({ kind: "building", player: 0, lane: 3, card: 41 }), tokenOfRef({ kind: "building", player: 0, lane: 3, card: 42 }), "two Buildings of one name are two choices");
+});
+
+test("Lumbercaddy's Floop offers every Building in a Lane with extras, then the Lane to move it to", () => {
+  const lane = (n) => ({ kind: "lane", player: 0, lane: n });
+  const b = (card) => ({ kind: "building", player: 0, lane: 3, ...(card ? { card } : {}) });
+  const floops = [b(), b(41), b(42)].flatMap((from) => [0, 1, 2].map((n) => ({ kind: "floop", lane: 0, source: "creature", targets: [[from], [lane(n)]], labels: ["Move", "to"] })));
+  const p = new ActionPicker(floops, ctxFor());
+  const first = p.options().tokens;
+  assert.deepEqual([...first].sort(), ["building:0:3", "building:0:3:41", "building:0:3:42"], "all three, including the two with the same name");
+  assert.ok(p.pick("building:0:3:41"));
+  assert.deepEqual([...p.options().tokens].sort(), ["lane:0:0", "lane:0:1", "lane:0:2"]);
+  assert.ok(p.pick("lane:0:1"));
+  assert.deepEqual(p.result().targets, [[b(41)], [lane(1)]], "what is sent names the exact extra Building");
+});

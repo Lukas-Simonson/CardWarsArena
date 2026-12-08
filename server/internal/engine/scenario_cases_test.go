@@ -80,6 +80,7 @@ type caseLaneExpect struct {
 	FaceDown  *bool           `json:"face_down,omitempty"`
 	Creature  json.RawMessage `json:"creature,omitempty"` // null: no Creature here; or a caseCreature
 	Building  json.RawMessage `json:"building,omitempty"` // null: no Building here; or a caseBuilding
+	Extra     *[]string       `json:"extra,omitempty"`    // the extra Buildings Burly Lumberjack allows in the Lane (card ids, in any order)
 }
 
 // caseCreature: ATK and DEF are the current values, as the game works them out.
@@ -195,6 +196,13 @@ func (le *caseLaneExpect) check(g *Game, p PlayerID, i int, path string, d *diff
 	d.text(path+".landscape", string(l.Landscape), le.Landscape)
 	d.flag(path+".frozen", l.Frozen, le.Frozen)
 	d.flag(path+".face_down", l.FaceDown, le.FaceDown)
+	if le.Extra != nil {
+		extra := make([]Instance, len(l.Extra))
+		for i, x := range l.Extra {
+			extra[i] = x.Instance
+		}
+		d.ids(path+".extra", extra, le.Extra)
+	}
 	if raw := le.Creature; len(raw) > 0 {
 		if string(raw) == "null" {
 			if l.Creature != nil {
@@ -274,7 +282,18 @@ func refs(g *Game, l *loader, in [][]caseRef) ([][]TargetRef, error) {
 		row := []TargetRef{}
 		for _, r := range slot {
 			t := TargetRef{Kind: r.Kind, Player: r.Player, Lane: r.Lane}
-			if r.Card != "" {
+			if r.Card != "" && r.Kind == "building" {
+				// an extra Building in the Lane (Burly Lumberjack), by its card id: the first of that name
+				found := false
+				for _, x := range g.State.Players[r.Player].Lanes[r.Lane].Extra {
+					if id, _ := l.resolve(r.Card); x.CardID == id && !found {
+						t.Card, found = x.UID, true
+					}
+				}
+				if !found {
+					return nil, fmt.Errorf("target building %q: not an extra Building in seat %d's lane %d", r.Card, r.Player, r.Lane+1)
+				}
+			} else if r.Card != "" {
 				pl := &g.State.Players[r.Player]
 				pile := pl.Hand
 				if r.Kind == "discard_card" {
