@@ -163,3 +163,59 @@ func TestStatsOffIs404(t *testing.T) {
 		t.Errorf("status %d", res.StatusCode)
 	}
 }
+
+func TestStatsByRangeAndTrend(t *testing.T) {
+	h, _ := statsHarness(t)
+	a := h.dial()
+	a.send(ClientMsg{Type: MsgCreate, Name: "Ada", Deck: "finn", VsBot: true})
+	a.expect(MsgJoined)
+	a.play(rand.New(rand.NewPCG(3, 3)))
+	today := time.Now().UTC().Format(stats.DayFormat)
+	yesterday := time.Now().UTC().AddDate(0, 0, -1).Format(stats.DayFormat)
+	get := func(query string) (int, stats.Report) {
+		res, err := http.Get(h.ts.URL + "/api/stats" + query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var got stats.Report
+		_ = json.NewDecoder(res.Body).Decode(&got)
+		return res.StatusCode, got
+	}
+
+	// no query: all time, as before, with the day counting began
+	code, all := get("")
+	if code != 200 || all.Range != nil || len(all.Days) != 0 || all.Since != today || all.V != 3 || all.Games.Completed.Total != 1 {
+		t.Fatalf("all time: %d %+v", code, all)
+	}
+	// today: the same game, as a range, with the trend
+	code, day := get("?from=" + today + "&to=" + today + "&daily=1")
+	if code != 200 || day.Range == nil || day.Range.From != today || day.Games.Completed.Total != 1 || len(day.Days) != 1 || day.Days[0].Started != 1 || day.Days[0].Cards == 0 {
+		t.Fatalf("today: %d %+v", code, day)
+	}
+	// a range without trend has no days; yesterday has nothing, but is not an error and still says when counting began
+	code, y := get("?from=" + yesterday + "&to=" + yesterday)
+	if code != 200 || y.Games.Started.Total != 0 || len(y.Days) != 0 || y.Since != today {
+		t.Errorf("yesterday: %d %+v", code, y)
+	}
+	// from alone runs to today; to alone from the first day; a range over several days is zero-filled
+	if _, r := get("?from=" + yesterday + "&daily=1"); len(r.Days) != 2 || r.Days[0].Day != yesterday || r.Days[0].Started != 0 || r.Days[1].Started != 1 || r.Range.To != today {
+		t.Errorf("from alone: %+v", r)
+	}
+	if _, r := get("?to=" + today); r.Range == nil || r.Range.From != today || r.Games.Started.Total != 1 {
+		t.Errorf("to alone: %+v", r)
+	}
+	// what is not a range is refused
+	for _, q := range []string{"?from=yesterday", "?from=2026-13-40", "?to=today", "?from=" + today + "&to=" + yesterday, "?from=1900-01-01&to=2100-01-01"} {
+		res, err := http.Get(h.ts.URL + "/api/stats" + q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var body struct{ Code string }
+		_ = json.NewDecoder(res.Body).Decode(&body)
+		res.Body.Close()
+		if res.StatusCode != 400 || body.Code != "bad_range" {
+			t.Errorf("%s: %d %q", q, res.StatusCode, body.Code)
+		}
+	}
+}

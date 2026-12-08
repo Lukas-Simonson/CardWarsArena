@@ -353,12 +353,13 @@ most 64 KiB, which is the practical limit of a scenario sent with `create_sandbo
 
 `GET /api/stats` answers with the shared totals, grouped by topic. Nothing in it is about a person, a room or a game, and
 games on a `-dev` server are not counted. The totals have a fixed shape (a counter that has not happened yet is `0`);
-what grows with the game (per bot, per deck, per card) lists only what has happened. `v` is the version of the shape.
+what grows with the game (per bot, per deck, per card) lists only what has happened. `v` is the version of the shape (3).
 
 ```jsonc
 {
-  "v": 2,
-  "kept": true,                                  // whether the totals survive a restart (the server has a database)
+  "v": 3,
+  "kept": true,
+  "since": "2026-12-08",                         // the first day that is counted by day (see "By day")                                  // whether the totals survive a restart (the server has a database)
   "games": {
     "started":   { "total": 140, "bot": 90, "person": 50 },
     "completed": { "total": 120, "bot": 80, "person": 40 },   // reached a winner
@@ -377,6 +378,21 @@ what grows with the game (per bot, per deck, per card) lists only what has happe
   "cards": { "played": { "corn-dog": 87, "blue-candy": 64 } }   // how often each card was played, by id
 }
 ```
+
+### By day
+
+Every counter is also kept **per day**, in UTC (a day is `YYYY-MM-DD`), with nothing else: no player, room or game, only a day, a counter name and a
+number (`stats_daily` in the database; in memory, since the server started, when there is none). The all-time totals above are unchanged and include
+everything counted before there were days, so `since` says when day counting began: a range that starts earlier only has what was counted from `since`.
+
+| Query | Answer |
+|---|---|
+| none | the all-time totals, as above (plus `since`) |
+| `from`, `to` | the same report for those days alone (inclusive), with `"range": { "from", "to" }`. `from` alone runs to today; `to` alone starts at `since` |
+| `daily=1` (with a range) | adds `"days": [...]`: one row for every day of the range, zero where nothing happened, each `{ "day", "games_started", "games_completed", "games_abandoned", "cards_played", "floops", "fights", "damage_dealt", "creatures_destroyed" }` |
+
+A date that is not `YYYY-MM-DD`, a `from` after the `to`, or a range of more than 3660 days is `400` with the code `bad_range`. A range with nothing in it is an
+ordinary answer with zeros. Version 3 only added the optional `since`, `range` and `days`, so a reader of version 2 keeps working.
 
 `cards` grows with the card pool, so it lists only the cards that have been played. The database keeps the counters under flat names such as
 `cards_played.creature`; the answer is built from them in `internal/stats/report.go`, which is also the one place a new stat

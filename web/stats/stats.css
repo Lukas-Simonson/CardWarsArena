@@ -27,3 +27,28 @@ h2 { margin: 0 0 8px; font-family: var(--big-font); font-weight: 400; font-size:
 .empty { margin: 4px 0; color: #6b5a3a; }
 section.error h2 { color: #8a1c12; }
 @media (max-width: 480px) { .row { grid-template-columns: 90px 1fr auto; } h1.h { font-size: 32px; } }
+.stat .delta, .num .delta { display: block; font-size: 13px; line-height: 1.2; white-space: nowrap; }
+.stat .delta { margin-top: 2px; }
+.num .delta { font-size: 12px; }
+.delta.up { color: #1d6b17; }
+.delta.down { color: #9a1f14; }
+.delta.same { color: #6b5a3a; }
+.stat .delta.up { color: #9be07a; }
+.stat .delta.down { color: #ff9a8c; }
+.stat .delta.same { color: #d6e2ec; }
+.controls { margin-bottom: 16px; display: flex; flex-direction: column; gap: 10px; }
+.crow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: 17px; }
+.crow .btn-steel.small { margin: 0; min-height: 40px; }
+.crow .btn-steel.on { background: linear-gradient(180deg, #7dd24c, #4fa62c); text-shadow: 0 2px 0 #173a0c; }
+.crow input[type="date"], .crow select, .metric select { font: inherit; font-size: 16px; padding: 4px 8px; min-height: 40px; color: var(--parch-ink); background: #fffaf0; border: 2px solid #3a2a14; border-radius: 8px; }
+.dates { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.bad { color: #9a1f14; font-size: 15px; }
+.comparing { margin: 0 0 12px; color: #fff3d6; text-shadow: 0 2px 0 var(--ink); font-size: 17px; }
+.row.metric { grid-template-columns: auto auto; justify-content: start; margin-bottom: 8px; }
+.chart { display: block; width: 100%; height: auto; max-height: 220px; }
+.chart .mbar { fill: #3f6a8f; stroke: #0e1822; stroke-width: 1.5; }
+.chart .cbar { fill: rgba(217, 130, 43, .35); stroke: #8a4a10; stroke-width: 1.5; stroke-dasharray: 3 2; }
+.chart .axis { font-size: 11px; fill: #6b5a3a; }
+.axisrow { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; color: #6b5a3a; margin-top: 2px; }
+.split i.c { background: rgba(217, 130, 43, .6); border-color: #8a4a10; }
+@media (max-width: 480px) { .crow { gap: 6px; } }

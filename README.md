@@ -70,9 +70,9 @@ The other flags (`-addr`, `-data`, `-origins`, `-bot-delay`, `-dev`) are describ
 The server counts a few shared totals for the whole site, served by `GET /api/stats` (its shape is in [`server/docs/protocol.md`](server/docs/protocol.md#statistics)): games started,
 completed and abandoned (and against the bot or a person), who won against the bot, cards played by type (and how often each
 card), Floops, Fights, damage dealt, Creatures destroyed, Hero abilities used, and games started and won per starter deck.
-They are counted from the game engine's own events, so a player cannot change them.
+They are counted from the game engine's own events, so a player cannot change them. They are also kept **per day** (UTC), so `GET /api/stats?from=2026-12-01&to=2026-12-07&daily=1` gives a week and its trend; the all-time totals stay as they are (see [By day](server/docs/protocol.md#by-day)).
 
-The totals can be read as a page at **`/stats`** on the web client (tiles and bars, refreshed every 30 seconds). It is not linked from the game and is marked `noindex`; it is not a secret, since `GET /api/stats` is public, so it only keeps the page out of the way. Its code is in `web/stats/`, and `node serve.mjs` in `web/` serves it for development (it needs `/api` on the same origin, as the Caddy image provides).
+The totals can be read as a page at **`/stats`** on the web client (tiles and bars, refreshed every 30 seconds). It shows a chosen **range of days** (today, the last 7 or 30 days, all time, or any two dates, in UTC), a **trend** by day for games, cards, Floops, Fights or damage, and can **compare** the range with the previous period or with other dates, with the change beside each figure. What is being looked at is kept in the address, so a link shows the same view. It is not linked from the game and is marked `noindex`; it is not a secret, since `GET /api/stats` is public, so it only keeps the page out of the way. Its code is in `web/stats/`, and `node serve.mjs` in `web/` serves it for development (it needs `/api` on the same origin, as the Caddy image provides).
 
 What is **not** recorded: anything about a person. A counter is a name and a number. Nothing is tied to an account, a name,
 an address, a cookie or a room, signed-in players and guests count the same, no game is stored, and a deck a player built
