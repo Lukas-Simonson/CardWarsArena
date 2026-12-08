@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"sort"
 	"testing"
 	"time"
 )
@@ -239,10 +240,10 @@ func TestMigrationTwoKeepsExistingAccounts(t *testing.T) {
 
 func TestStatsAddUpAndSurviveAReopen(t *testing.T) {
 	s, path := open(t)
-	if err := s.AddStats(ctx, map[string]int64{"floops": 5, "fights": 1}); err != nil {
+	if err := s.AddStats(ctx, map[string]int64{"floops": 5, "fights": 1}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.AddStats(ctx, map[string]int64{"floops": 2}); err != nil {
+	if err := s.AddStats(ctx, map[string]int64{"floops": 2}, nil); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
@@ -271,6 +272,80 @@ func TestTheStatsTableHoldsOnlyNamesAndNumbers(t *testing.T) {
 		cols = append(cols, n)
 	}
 	if !reflect.DeepEqual(cols, []string{"name", "value"}) {
+		t.Errorf("columns %v: nothing about a user, room or game belongs here", cols)
+	}
+}
+
+func TestDailyStatsAddUpPerDayAndAreReadByRange(t *testing.T) {
+	s, path := open(t)
+	day := func(a, b int64) map[string]map[string]int64 {
+		return map[string]map[string]int64{"2026-12-01": {"floops": a}, "2026-12-02": {"floops": b, "fights": 1}}
+	}
+	if err := s.AddStats(ctx, map[string]int64{"floops": 5}, day(2, 3)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddStats(ctx, map[string]int64{"floops": 2}, day(1, 1)); err != nil { // adds to the day, never overwrites it
+		t.Fatal(err)
+	}
+	if first, err := s.FirstStatsDay(ctx); err != nil || first != "2026-12-01" {
+		t.Errorf("first day %q %v", first, err)
+	}
+	s.Close()
+	again, err := OpenSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.Close()
+	all, err := again.DailyStats(ctx, "", "")
+	if err != nil || all["2026-12-01"]["floops"] != 3 || all["2026-12-02"]["floops"] != 4 || all["2026-12-02"]["fights"] != 2 || len(all) != 2 {
+		t.Errorf("days %v %v", all, err)
+	}
+	for _, c := range []struct {
+		from, to string
+		want     []string
+	}{
+		{"2026-12-02", "2026-12-02", []string{"2026-12-02"}},
+		{"2026-12-01", "2026-12-01", []string{"2026-12-01"}},
+		{"2026-12-02", "", []string{"2026-12-02"}},
+		{"", "2026-12-01", []string{"2026-12-01"}},
+		{"2026-12-03", "2026-12-09", nil},
+	} {
+		got, _ := again.DailyStats(ctx, c.from, c.to)
+		var days []string
+		for d := range got {
+			days = append(days, d)
+		}
+		sort.Strings(days)
+		if !reflect.DeepEqual(days, c.want) {
+			t.Errorf("%q..%q: %v, want %v", c.from, c.to, days, c.want)
+		}
+	}
+	if total, _ := again.Stats(ctx); total["floops"] != 7 {
+		t.Errorf("the all-time total is its own: %v", total)
+	}
+}
+
+func TestFirstStatsDayOfAnEmptyStoreIsNone(t *testing.T) {
+	s, _ := open(t)
+	if first, err := s.FirstStatsDay(ctx); err != nil || first != "" {
+		t.Errorf("%q %v", first, err)
+	}
+}
+
+func TestTheDailyStatsTableHoldsOnlyADayANameAndANumber(t *testing.T) {
+	s, _ := open(t)
+	rows, err := s.db.Query(`SELECT name FROM pragma_table_info('stats_daily') ORDER BY cid`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var cols []string
+	for rows.Next() {
+		var n string
+		rows.Scan(&n)
+		cols = append(cols, n)
+	}
+	if !reflect.DeepEqual(cols, []string{"day", "name", "value"}) {
 		t.Errorf("columns %v: nothing about a user, room or game belongs here", cols)
 	}
 }

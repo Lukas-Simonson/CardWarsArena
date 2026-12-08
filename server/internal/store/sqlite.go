@@ -281,8 +281,9 @@ func isUnique(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed")
 }
 
-// AddStats adds each delta to the stored total of that name (starting it at zero), all or nothing.
-func (s *SQLite) AddStats(ctx context.Context, delta map[string]int64) error {
+// AddStats adds each delta to the stored total of that name (starting it at zero), and each day's deltas to that day's counters, all or
+// nothing: the totals and the days never disagree about what was written.
+func (s *SQLite) AddStats(ctx context.Context, delta map[string]int64, days map[string]map[string]int64) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -293,7 +294,45 @@ func (s *SQLite) AddStats(ctx context.Context, delta map[string]int64) error {
 			return err
 		}
 	}
+	for day, counters := range days {
+		for name, n := range counters {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO stats_daily (day, name, value) VALUES (?, ?, ?) ON CONFLICT(day, name) DO UPDATE SET value = value + excluded.value`, day, name, n); err != nil {
+				return err
+			}
+		}
+	}
 	return tx.Commit()
+}
+
+// DailyStats is the stored counters of every day from..to (YYYY-MM-DD, inclusive; "" leaves that end open): day, then name, then value.
+func (s *SQLite) DailyStats(ctx context.Context, from, to string) (map[string]map[string]int64, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT day, name, value FROM stats_daily WHERE (?1 = '' OR day >= ?1) AND (?2 = '' OR day <= ?2)`, from, to)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]map[string]int64{}
+	for rows.Next() {
+		var day, name string
+		var v int64
+		if err := rows.Scan(&day, &name, &v); err != nil {
+			return nil, err
+		}
+		if out[day] == nil {
+			out[day] = map[string]int64{}
+		}
+		out[day][name] = v
+	}
+	return out, rows.Err()
+}
+
+// FirstStatsDay is the earliest day with any stored counter, or "" when there is none.
+func (s *SQLite) FirstStatsDay(ctx context.Context) (string, error) {
+	var day sql.NullString
+	if err := s.db.QueryRowContext(ctx, `SELECT MIN(day) FROM stats_daily`).Scan(&day); err != nil {
+		return "", err
+	}
+	return day.String, nil
 }
 
 // Stats is every stored total.

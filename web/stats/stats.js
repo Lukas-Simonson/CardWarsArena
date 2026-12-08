@@ -73,7 +73,7 @@ async function load() {
     if (res.status === 404) throw new Error("Statistics are turned off on this server.");
     if (!res.ok) throw new Error(`The server answered ${res.status}.`);
     last = await res.json();
-    if (last.v !== 2) throw new Error(`This page reads version 2 of the statistics; the server sends version ${last.v}.`);
+    if (last.v !== 2 && last.v !== 3) throw new Error(`This page reads version 2 or 3 of the statistics; the server sends version ${last.v}.`);
     draw(last);
     meta.textContent = `Updated ${new Date().toLocaleTimeString()}. ${last.kept ? "Totals are kept across restarts." : "Totals start again at zero on a restart (no database)."} Not linked from the game.`;
   } catch (err) {
