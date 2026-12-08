@@ -247,8 +247,8 @@ export function castCaption(f, ctx) {
 
 /**
  * Show cast spells: the card, large, over the middle of the battlefield, with who cast it. Several at once sit side
- * by side. The opponent's stay longer and have a Continue button (a click on the card, Enter, Space or Escape do the
- * same): pressing it takes them all away at once and calls ctx.onContinue(), so the game carries on. With reduced motion
+ * by side. The opponent's stay longer and have a small ✕ at the top right of the card (a click on the card, Enter, Space or
+ * Escape do the same): pressing it takes them all away at once and calls ctx.onContinue(), so the game carries on. With reduced motion
  * a spell just stays put for its time, without the movement.
  */
 function showCasts(casts, ctx, felt) {
@@ -273,7 +273,8 @@ function showCasts(casts, ctx, felt) {
     el.style.setProperty("--shift", `${(i - (casts.length - 1) / 2) * 150}px`); // several at once sit side by side
     el.append(cardEl(c), Object.assign(document.createElement("p"), { className: "caption", textContent: castCaption(f, ctx) }));
     if (theirs) {
-      const go = Object.assign(document.createElement("button"), { type: "button", className: "btn-green continue", textContent: t("anim.continue"), title: t("anim.continue_hint") });
+      const go = Object.assign(document.createElement("button"), { type: "button", className: "dismiss", textContent: "✕", title: t("anim.close_hint") });
+      go.setAttribute("aria-label", t("anim.close"));
       go.addEventListener("click", (e) => { e.stopPropagation(); dismiss(); });
       el.addEventListener("click", dismiss);
       el.append(go);
@@ -281,7 +282,7 @@ function showCasts(casts, ctx, felt) {
     }
     felt?.append(el);
     const done = () => el.remove();
-    if (theirs && shown.length === 1) { document.addEventListener("keydown", onKey, true); queueMicrotask(() => el.querySelector(".continue")?.focus({ preventScroll: true })); }
+    if (theirs && shown.length === 1) { document.addEventListener("keydown", onKey, true); queueMicrotask(() => el.querySelector(".dismiss")?.focus({ preventScroll: true })); }
     if (reduced()) { setTimeout(done, ms); return; }
     const at = "translate(calc(-50% + var(--shift)), -50%)";
     const appear = 280 / ms, fade = 1 - 340 / ms; // the same quick arrival and leaving, however long it stays
