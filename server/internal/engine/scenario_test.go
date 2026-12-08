@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -407,22 +408,33 @@ func TestEditsChangeAGameAndRefuseWhatIsWrong(t *testing.T) {
 	}
 }
 
-// The example on the /scenario page must be a position the real game accepts, or the first thing a contributor tries fails.
-func TestTheScenarioPageExampleLoads(t *testing.T) {
+// The examples (the one on the /scenario page, and web/scenario/examples) must be positions the real game accepts.
+func TestTheScenarioExamplesLoad(t *testing.T) {
 	cat, err := card.Load("../../data")
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile("../../../web/scenario/example.json")
-	if err != nil {
-		t.Fatal(err)
+	files, _ := filepath.Glob("../../../web/scenario/examples/*.json")
+	files = append(files, "../../../web/scenario/example.json")
+	if len(files) < 2 {
+		t.Fatal("no examples found in web/scenario/examples")
 	}
-	s, err := DecodeScenario(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := NewFromScenario(cat, Config{}, s); err != nil {
-		t.Fatalf("the example is refused: %v", err)
+	for _, file := range files {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := DecodeScenario(data)
+		if err != nil {
+			t.Fatalf("%s: %v", file, err)
+		}
+		g, err := NewFromScenario(cat, Config{}, s)
+		if err != nil {
+			t.Fatalf("%s is refused: %v", file, err)
+		}
+		if len(g.State.Players[0].Hand) == 0 {
+			t.Errorf("%s: the first seat has nothing in hand", file)
+		}
 	}
 }
 

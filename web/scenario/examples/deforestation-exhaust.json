@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "seed": 129,
+  "actions": 3,
+  "players": [
+    {
+      "hero": "cake",
+      "deck_list": [
+        { "card": "deforestation" },
+        { "card": "druid-of-the-cob" },
+        { "card": "kernel-queen" },
+        { "card": "husker-champion", "count": 2 },
+        { "card": "farmhouse" },
+        { "card": "blood-castle" },
+        { "card": "pony" }
+      ],
+      "hand": ["deforestation", "pony"],
+      "lanes": [
+        { "landscape": "cornfield", "creature": { "card": "druid-of-the-cob" } },
+        { "landscape": "cornfield", "creature": { "card": "kernel-queen" } },
+        { "landscape": "cornfield", "creature": { "card": "husker-champion" } },
+        { "landscape": "cornfield" }
+      ]
+    },
+    {
+      "hero": "finn",
+      "deck_list": [{ "card": "wall-of-ears", "count": 3 }],
+      "hand": ["wall-of-ears"],
+      "lanes": [
+        { "landscape": "cornfield" },
+        { "landscape": "cornfield" },
+        { "landscape": "cornfield" },
+        { "landscape": "cornfield" }
+      ]
+    }
+  ]
+}
