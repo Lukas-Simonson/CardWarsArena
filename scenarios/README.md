@@ -7,6 +7,7 @@ Positions to start a game from, for trying a card or a bug by hand. Each file he
 |---|---|
 | [deforestation-exhaust.md](deforestation-exhaust.md) | [#129](https://github.com/Lukas-Simonson/CardWarsArena/issues/129): Deforestation's cost exhausts a Creature, it does not Floop it |
 | [lumbercaddy-extra-buildings.md](lumbercaddy-extra-buildings.md) | [#128](https://github.com/Lukas-Simonson/CardWarsArena/issues/128): Lumbercaddy can move any Building in a Lane Burly Lumberjack gives extra Buildings |
+| [cabin-of-many-woods-cost.md](cabin-of-many-woods-cost.md) | [#127](https://github.com/Lukas-Simonson/CardWarsArena/issues/127): the reduced cost of Cabin of Many Woods (and other cost reducers) is shown, and only Flooped Creatures reduce it |
 
 ## Adding one
 
