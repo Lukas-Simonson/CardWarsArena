@@ -4,7 +4,7 @@ A **scenario** is a position to start a game from, written as JSON: both seats' 
 whose turn it is. `engine.NewFromScenario` (`server/internal/engine/scenario.go`) turns one into a game with the real rules,
 or refuses it whole and says where it is wrong. It is for testing a card or the UI, reproducing a bug, and (later) trying a
 deck. The sandbox room and the `/scenario` page that use it are tracked in [#40](https://github.com/Lukas-Simonson/CardWarsArena/issues/40);
-this document is the format.
+this document is the format. Scenarios worth keeping, with what each tests and what to look for, are in [`scenarios/`](../../scenarios/).
 
 ```go
 s, err := engine.DecodeScenario(data)        // strict JSON: unknown fields, trailing data and over 256 KiB are refused

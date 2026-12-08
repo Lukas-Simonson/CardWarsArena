@@ -120,6 +120,7 @@ Cards come from two places, and neither is edited the obvious way:
 - **Scenarios:** a position to start a game from (for testing a card or reproducing a bug) is JSON, documented in
   [`server/docs/scenario.md`](server/docs/scenario.md). A new mechanic that lives on a Creature adds one effect type there.
   If a card's **id changes** (it is the slug of the name, so a name fix does it), add the old id to `server/data/aliases.json` so scenarios written before still load.
+  Positions worth coming back to by hand (a bug's board, with what to look for) live in [`scenarios/`](scenarios/), one Markdown file each with the scenario in a code block.
   A card interaction can be a **scenario case** (a position, the actions, what should be true after): a JSON file in
   `server/internal/engine/testdata/scenarios/`, run by `go test`; see [`server/docs/scenario-tests.md`](server/docs/scenario-tests.md).
 
