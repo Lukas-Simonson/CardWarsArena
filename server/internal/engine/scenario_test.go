@@ -867,3 +867,53 @@ func TestExhaustingByAnEffectIsNotFlooping(t *testing.T) {
 		t.Errorf("atk %d", g.atk(pos{0, 0}))
 	}
 }
+
+func TestAScenarioSaysWhichTurnItIsSoAFloopCanBeTried(t *testing.T) {
+	cat, err := card.Load("../../data")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := func(turn string) string {
+		return `{"version":1,"seed":1` + turn + `,"players":[
+		 {"hero":"cake","deck_list":[{"card":"lumbercaddy"},{"card":"farmhouse"}],
+		  "lanes":[{"landscape":"cornfield","creature":{"card":"lumbercaddy"}},{"landscape":"cornfield","building":{"card":"farmhouse"}},{"landscape":"cornfield"},{"landscape":"cornfield"}]},
+		 {"hero":"finn","deck_list":[{"card":"wall-of-ears"}],"hand":["wall-of-ears"],"lanes":[{"landscape":"cornfield"},{"landscape":"cornfield"},{"landscape":"cornfield"},{"landscape":"cornfield"}]}]}`
+	}
+	build := func(turn string) *Game {
+		s, err := DecodeScenario([]byte(doc(turn)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		g, err := NewFromScenario(cat, Config{}, s)
+		if err != nil {
+			t.Fatalf("%s: %v", turn, err)
+		}
+		return g
+	}
+	floop := func(g *Game) bool {
+		for _, a := range g.LegalActions(0) {
+			if a.Kind == ActFloop {
+				return true
+			}
+		}
+		return false
+	}
+	if g := build(""); g.State.Turn != 1 || floop(g) {
+		t.Errorf("on turn 1 (the default) nobody may Floop: turn %d", g.State.Turn)
+	}
+	for turn, first := range map[int]PlayerID{2: 1, 3: 0, 4: 1} {
+		g := build(fmt.Sprintf(`,"turn":{"number":%d}`, turn))
+		if g.State.Turn != turn || g.State.First != first || g.State.Active != 0 || !floop(g) {
+			t.Errorf("turn %d: turn %d first %d active %d, a Floop is legal: %v", turn, g.State.Turn, g.State.First, g.State.Active, floop(g))
+		}
+	}
+	refuses(t, "a negative turn", strings.Replace(scenarioJSON(), `"seed":7`, `"seed":7,"turn":{"number":-1}`, 1), "scenario_range", "turn.number")
+	// a snapshot of a game on a later turn says which turn, and one on the first turn does not need to
+	s3, _, err := build(`,"turn":{"number":3}`).Snapshot()
+	if err != nil || s3.Turn == nil || s3.Turn.Number != 3 {
+		t.Errorf("snapshot of turn 3: %v %+v", err, s3.Turn)
+	}
+	if s1, _, _ := build("").Snapshot(); s1.Turn != nil {
+		t.Errorf("the first turn is the default and is left out: %+v", s1.Turn)
+	}
+}

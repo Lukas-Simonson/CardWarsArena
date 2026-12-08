@@ -20,7 +20,7 @@ g, err := engine.NewFromScenario(cat, engine.Config{}, s)   // *ScenarioError li
   "active": 0,                  // the seat whose turn it is (0 or 1); omitted: 0
   "actions": 2,                 // Actions that seat has left; omitted: 2
   "players": [ SEAT, SEAT ],    // exactly two
-  "turn": { ... },              // what has happened so far this turn (below); omitted: the start of the turn
+  "turn": { ... },              // which turn it is and what has happened in it (below); omitted: the first turn, at its start
   "goal": null                  // reserved for puzzles; ignored
 }
 ```
@@ -59,7 +59,9 @@ A **lane**:
 
 ## The position
 
-*What has happened this turn* is `turn`, for a position written mid-turn (some cards care: +3 ATK if you played a Rainbow card this turn). Its fields are
+*Which turn it is, and what has happened in it* is `turn`. **`number`** is the turn of the game (omitted: **1**, the first turn, when the first player may not Floop or Fight: a position
+where a Floop or a Fight is to be tried needs `"turn": { "number": 2 }` or more; who took the first turn follows from it). The rest is for a position written mid-turn (some cards care:
++3 ATK if you played a Rainbow card this turn). Its other fields are
 `spells`, `played` (`[{ "card": "pony", "rainbow": false }]`, in order), `drawn` and `returned` (one number per seat), `entered` (per seat and Lane),
 `creature_discount`, `free_cost`, `no_combat_damage` and `lifesteal` (per seat) and `left_burn`. Omit it and the turn has begun with none of that.
 

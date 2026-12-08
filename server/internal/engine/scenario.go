@@ -58,6 +58,9 @@ type Scenario struct {
 // ScenarioTurn is this turn's tallies and effects so far. Every field is what the engine counts as the turn goes; a scenario
 // that does not say starts the turn with none of them.
 type ScenarioTurn struct {
+	// Number is which turn of the game it is (1 is the first turn, when the first player may not Floop or Fight). Omitted: 1. A position
+	// where a Floop or a Fight is to be tried needs 2 or more.
+	Number           int              `json:"number,omitempty"`
 	Spells           int              `json:"spells,omitempty"`            // Spells the active seat has played
 	Played           []PlayedCard     `json:"played,omitempty"`            // cards the active seat has played, in order
 	Drawn            [2]int           `json:"drawn,omitempty"`             // cards each seat has drawn
@@ -419,6 +422,7 @@ func NewFromScenario(cat card.Catalog, cfg Config, s *Scenario) (*Game, error) {
 // turn sets this turn's tallies.
 func (l *loader) turn(t *ScenarioTurn) {
 	st := &l.g.State
+	l.count("turn.number", t.Number, 0, 9999)
 	l.count("turn.spells", t.Spells, 0, 99)
 	l.count("turn.creature_discount", t.CreatureDiscount, 0, 99)
 	l.count("turn.left_burn", t.LeftBurn, 0, maxTokens)
@@ -447,6 +451,12 @@ func (l *loader) turn(t *ScenarioTurn) {
 	}
 	if len(l.errs) > 0 {
 		return
+	}
+	if t.Number != 0 {
+		st.Turn = t.Number
+		if t.Number%2 == 0 { // the turns alternate, so who took the first one follows
+			st.First = st.Active.Opp()
+		}
 	}
 	st.SpellsThisTurn, st.Played, st.Drawn, st.Entered, st.Returned = t.Spells, played, t.Drawn, t.Entered, t.Returned
 	st.CreatureDiscount, st.NoCombatDamage, st.Lifesteal, st.LeftBurn = t.CreatureDiscount, t.NoCombatDamage, t.Lifesteal, t.LeftBurn

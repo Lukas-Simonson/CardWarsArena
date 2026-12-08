@@ -27,7 +27,7 @@ func seen(g *engine.Game, skip map[string]bool, stats bool) []string {
 		free = st.FreeCost
 	}
 	out := []string{
-		fmt.Sprintf("active %d actions %d", st.Active, st.ActionsLeft),
+		fmt.Sprintf("turn %d first %d active %d actions %d", st.Turn, st.First, st.Active, st.ActionsLeft),
 		fmt.Sprintf("turn spells %d played %v drawn %v entered %v returned %v discount %d free %d nocombat %v lifesteal %v leftburn %d",
 			st.SpellsThisTurn, played, st.Drawn, st.Entered, st.Returned, st.CreatureDiscount, free, st.NoCombatDamage, st.Lifesteal, st.LeftBurn),
 	}

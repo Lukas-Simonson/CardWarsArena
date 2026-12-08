@@ -51,6 +51,9 @@ func (g *Game) Snapshot() (*Scenario, []*problem.Problem, error) {
 		drop("turn.played", "%d cards played this turn is more than a scenario can say: the first 200 are written", len(t.Played))
 		t.Played = t.Played[:200]
 	}
+	if st.Turn > 1 {
+		t.Number = st.Turn // 1 is the default, so only a later turn is written
+	}
 	if !equalTurn(t, ScenarioTurn{}) {
 		s.Turn = &t
 	}
