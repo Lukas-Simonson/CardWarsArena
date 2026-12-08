@@ -287,13 +287,17 @@ function buildingStrip(m, seat, i, on) {
     ? h("span", { class: "row" }, h("span", { class: "orb" }, card?.cost ?? "–"), h("span", { class: "nm" }, cardName(ctx, b.card)), b.status === "flooped" && h("span", { class: "tag" }, t("tile.flooped")))
     : t(mine ? "strip.mine_empty" : "strip.theirs_empty"));
   if (extra.length === 0) return main;
-  // Burly Lumberjack: the other Buildings in the Lane, each on a line of its own to read and inspect.
-  return h("div", { class: "stripgroup" }, main, extra.map((x) => h("button", {
-    type: "button", class: `strip extra ${mine ? "mine" : "theirs"}`, "data-seat": seat, "data-lane": i,
-    "aria-label": t("strip.extra_label", { mine: mine ? "yes" : "no", lane: i + 1, name: cardName(ctx, x.card) }),
-    onclick: () => on.onInspect(x.card), onmouseenter: () => on.onInspect(x.card, true),
-  }, h("span", { class: "row" }, h("span", { class: "orb" }, ctx.cards[x.card]?.cost ?? "–"), h("span", { class: "nm" }, cardName(ctx, x.card)),
-    x.status === "flooped" && h("span", { class: "tag" }, t("tile.flooped"))))));
+  // Burly Lumberjack: the other Buildings in the Lane, each on a line of its own to read, inspect and, when a card asks for a Building, choose
+  // (each is its own target: they may share a name, so the choice names the card, not the Lane).
+  return h("div", { class: "stripgroup" }, main, extra.map((x) => {
+    const token = `building:${seat}:${i}:${x.uid}`, chosen = has(m, token);
+    return h("button", {
+      type: "button", class: `strip extra ${mine ? "mine" : "theirs"}${chosen ? ` pick${mine ? "" : " foe"}` : ""}`, "data-seat": seat, "data-lane": i,
+      "aria-label": t("strip.extra_label", { mine: mine ? "yes" : "no", lane: i + 1, name: cardName(ctx, x.card) }),
+      onclick: () => (chosen ? on.onToken(token) : on.onInspect(x.card)), onmouseenter: () => on.onInspect(x.card, true),
+    }, h("span", { class: "row" }, h("span", { class: "orb" }, ctx.cards[x.card]?.cost ?? "–"), h("span", { class: "nm" }, cardName(ctx, x.card)),
+      x.status === "flooped" && h("span", { class: "tag" }, t("tile.flooped"))));
+  }));
 }
 
 // ---------- the modal for a Choice

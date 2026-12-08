@@ -1,0 +1,148 @@
+{
+  "name": "Lumbercaddy moving the Lane's own Building lets an extra Building take its place",
+  "note": "#128. The Lane keeps two Buildings: a Blood Castle becomes its own Building and the other stays extra.",
+  "scenario": {
+    "version": 1,
+    "seed": 128,
+    "actions": 6,
+    "turn": {
+      "number": 3
+    },
+    "players": [
+      {
+        "hero": "cake",
+        "deck_list": [
+          {
+            "card": "lumbercaddy"
+          },
+          {
+            "card": "burly-lumberjack"
+          },
+          {
+            "card": "farmhouse"
+          },
+          {
+            "card": "blood-castle",
+            "count": 2
+          },
+          {
+            "card": "pony"
+          }
+        ],
+        "hand": [
+          "blood-castle",
+          "blood-castle"
+        ],
+        "lanes": [
+          {
+            "landscape": "cornfield",
+            "creature": {
+              "card": "lumbercaddy"
+            }
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield",
+            "creature": {
+              "card": "burly-lumberjack"
+            },
+            "building": {
+              "card": "farmhouse"
+            }
+          }
+        ]
+      },
+      {
+        "hero": "finn",
+        "deck_list": [
+          {
+            "card": "wall-of-ears",
+            "count": 3
+          }
+        ],
+        "hand": [
+          "wall-of-ears"
+        ],
+        "lanes": [
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "seat": 0,
+      "do": "play_card",
+      "card": "blood-castle",
+      "lane": 3
+    },
+    {
+      "seat": 0,
+      "do": "play_card",
+      "card": "blood-castle",
+      "lane": 3
+    },
+    {
+      "seat": 0,
+      "do": "floop",
+      "lane": 0,
+      "source": "creature",
+      "targets": [
+        [
+          {
+            "kind": "building",
+            "player": 0,
+            "lane": 3
+          }
+        ],
+        [
+          {
+            "kind": "lane",
+            "player": 0,
+            "lane": 2
+          }
+        ]
+      ],
+      "note": "move the Farmhouse (the first Building in the Lane)",
+      "expect": {
+        "players": [
+          {
+            "lanes": [
+              {},
+              {},
+              {
+                "building": {
+                  "card": "farmhouse"
+                }
+              },
+              {
+                "building": {
+                  "card": "blood-castle"
+                },
+                "extra": [
+                  "blood-castle"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # Lumbercaddy can move any Building in a Lane that Burly Lumberjack has extra Buildings in
 
-**Issue:** [#128](https://github.com/Lukas-Simonson/CardWarsArena/issues/128).
+**Issue:** [#128](https://github.com/Lukas-Simonson/CardWarsArena/issues/128) (fixed in this folder's PR; the same position runs as automated cases in `server/internal/engine/testdata/scenarios/lumbercaddy-*.json`).
 **Cards:** Lumbercaddy: "FLOOP >>> Move target Building you control to any Lane without one." Burly Lumberjack: "You may play additional Buildings in this Lane."
 
 ## What it tests

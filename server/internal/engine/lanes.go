@@ -34,6 +34,21 @@ func (l *Lane) takeBuilding() *Building {
 	return b
 }
 
+// takeBuildingRef takes the Building a target names off the Lane: with no card (0) the Lane's own Building, otherwise the extra
+// Building with that card, leaving the rest where they are. It returns nil when there is no such Building.
+func (l *Lane) takeBuildingRef(card int) *Building {
+	if card == 0 {
+		return l.takeBuilding()
+	}
+	for i, x := range l.Extra {
+		if x.UID == card {
+			l.Extra = append(append([]*Building(nil), l.Extra[:i]...), l.Extra[i+1:]...)
+			return x
+		}
+	}
+	return nil
+}
+
 func hasRestrict(effects []card.Effect, r string) bool {
 	for _, e := range effects {
 		if e.Kind == card.KindStatic && e.Restrict == r {

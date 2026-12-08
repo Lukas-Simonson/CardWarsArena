@@ -69,7 +69,7 @@ type TargetRef struct {
 	Kind   string   `json:"kind"`
 	Player PlayerID `json:"player"`
 	Lane   int      `json:"lane,omitempty"`
-	Card   int      `json:"card,omitempty"`
+	Card   int      `json:"card,omitempty"` // a card in a pile or hand (its uid), or an extra Building in a Lane (Burly Lumberjack); 0 for a Lane's own Building
 }
 
 func (a Action) String() string {
