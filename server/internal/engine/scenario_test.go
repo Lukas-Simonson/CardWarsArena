@@ -408,32 +408,72 @@ func TestEditsChangeAGameAndRefuseWhatIsWrong(t *testing.T) {
 	}
 }
 
-// The examples (the one on the /scenario page, and web/scenario/examples) must be positions the real game accepts.
-func TestTheScenarioExamplesLoad(t *testing.T) {
+// The scenario on the /scenario page, and every scenario in scenarios/*.md (the first json block of each), must be positions
+// the real game accepts, or the first thing someone tries fails.
+func TestScenarioDocsLoad(t *testing.T) {
 	cat, err := card.Load("../../data")
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, _ := filepath.Glob("../../../web/scenario/examples/*.json")
-	files = append(files, "../../../web/scenario/example.json")
-	if len(files) < 2 {
-		t.Fatal("no examples found in web/scenario/examples")
-	}
-	for _, file := range files {
-		data, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
-		}
+	check := func(name string, data []byte) {
+		t.Helper()
 		s, err := DecodeScenario(data)
 		if err != nil {
-			t.Fatalf("%s: %v", file, err)
+			t.Fatalf("%s: %v", name, err)
 		}
 		g, err := NewFromScenario(cat, Config{}, s)
 		if err != nil {
-			t.Fatalf("%s is refused: %v", file, err)
+			t.Fatalf("%s is refused: %v", name, err)
 		}
 		if len(g.State.Players[0].Hand) == 0 {
-			t.Errorf("%s: the first seat has nothing in hand", file)
+			t.Errorf("%s: the first seat has nothing in hand", name)
+		}
+	}
+	page, err := os.ReadFile("../../../web/scenario/example.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("web/scenario/example.json", page)
+
+	files, _ := filepath.Glob("../../../scenarios/*.md")
+	var docs []string
+	for _, f := range files {
+		if filepath.Base(f) != "README.md" {
+			docs = append(docs, f)
+		}
+	}
+	if len(docs) == 0 {
+		t.Fatal("no scenarios in scenarios/")
+	}
+	index, _ := os.ReadFile("../../../scenarios/README.md")
+	for _, f := range docs {
+		md, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(md)
+		if !strings.HasPrefix(text, "# ") {
+			t.Errorf("%s does not start with a title", f)
+		}
+		start := strings.Index(text, "```json\n")
+		if start < 0 {
+			t.Errorf("%s has no ```json block with the scenario", f)
+			continue
+		}
+		body := text[start+len("```json\n"):]
+		end := strings.Index(body, "\n```")
+		if end < 0 {
+			t.Errorf("%s: the json block is not closed", f)
+			continue
+		}
+		check(f, []byte(body[:end]))
+		for _, need := range []string{"## What it tests", "## How to try it", "## What to look for"} {
+			if !strings.Contains(text, need) {
+				t.Errorf("%s has no %q section", f, need)
+			}
+		}
+		if !strings.Contains(string(index), filepath.Base(f)) {
+			t.Errorf("%s is not listed in scenarios/README.md", f)
 		}
 	}
 }

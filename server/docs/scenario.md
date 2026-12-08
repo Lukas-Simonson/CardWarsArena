@@ -177,6 +177,8 @@ A property test (`snapshot_property_test.go`) plays random games of every playab
 player can see: more than a thousand snapshots, every one loading to the same position (ATK and DEF included, except where the turn's tallies could not be kept), a
 little over half with nothing left out.
 
+Scenarios worth keeping, with what each tests and what to look for, are in [`scenarios/`](../../scenarios/).
+
 ### The sandbox tools on the game screen
 
 In a sandbox room a drawer under the top bar (`web/js/sandboxui.js`) holds:
