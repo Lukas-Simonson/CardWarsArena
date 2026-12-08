@@ -275,6 +275,8 @@ button:not(:disabled).btn-red:active, button:not(:disabled).btn-green:active { t
 .hbtn { --cw: clamp(56px, calc((100cqw - 12px) / var(--n, 7) + 12px), 100px); flex: 0 0 var(--cw); width: var(--cw); margin: 0 -6px; padding: 0; background: none; border: none; border-radius: 10px; color: inherit; transition: transform 160ms ease, opacity 160ms ease; }
 .hbtn:hover { z-index: 6; transform: translateY(-64px) scale(1.55) !important; }
 .hand.crowded .hbtn:hover { transform: translateY(-22px) scale(1.2) !important; } /* a crowded hand is read in "Card up close", so the zoom stays modest */
+/* A card that is selected, or being chosen, or has the keyboard focus stays in front of its neighbours (just under a hovered one), so none of it is covered. */
+.hbtn.sel, .hbtn.pick, .hbtn:focus-visible { z-index: 5; }
 .hbtn.sel .card { box-shadow: 0 0 0 4px var(--gold), 0 0 18px 6px rgba(255,211,77,.55); }
 .hbtn.pick .card { box-shadow: 0 0 0 4px #ff6b5a, 0 0 18px 6px rgba(255,107,90,.55); }
 .hbtn.off { opacity: .62; }
