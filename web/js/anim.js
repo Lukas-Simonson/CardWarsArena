@@ -14,10 +14,11 @@ export const HIT_DELAY = 260;   // the blow lands this long after the lunge star
 export const DIE_DELAY = 420;   // a destroyed card lingers a moment first
 export const LUNGE_MS = 520;    // an attacker lunges before it turns sideways
 export const CAST_MS = 2000;    // a cast spell stays on show this long
+export const CAST_THEIRS_MS = 6000; // the opponent's spell stays longer, to be read, unless Continue is pressed
 export const STAGE_MS = CAST_MS - 150; // ...and what it did is shown as the card fades
 export const TURN_PAUSE_MS = 1000; // rest after the last action before the turn changes
 export const BANNER_MS = 1300;
-const AFTER_CAST_MS = 1300;     // time for the damage and a death that follow it
+export const AFTER_CAST_MS = 1300; // time for the damage and a death that follow it
 
 // What happens at the start of a new turn (burning, heals, a death it causes) comes after the turn banner, as its own
 // step, not with the Fight that ended the previous turn. It all happens at once, as other effects on several cards do.
@@ -172,20 +173,29 @@ export function plan(prev, view, events = [], ctx = {}) {
   return fx;
 }
 
+/** How long a spell cast by `seat` is on show: the opponent's is longer, so it can be read (Continue ends it sooner). */
+export const castMs = (seat, you) => (seat === you ? CAST_MS : CAST_THEIRS_MS);
+
+/** How long the cast spells of these events keep the scene before what they did is shown: 0 with none. `you` is the viewer's seat. */
+export function stageMs(events = [], cards = {}, you) {
+  const casts = events.filter((e) => e.kind === "play" && cards[e.card_id]?.type === "spell");
+  return casts.length ? Math.max(...casts.map((e) => castMs(e.player, you))) - 150 : 0;
+}
+
 /**
  * How long the scene should rest on an update before showing the next, so the
- * motion above can finish and the player can see what happened.
+ * motion above can finish and the player can see what happened. `you` is the viewer's seat: the opponent's spells stay longer.
  */
-export function paceFor(events = [], cards = {}) {
+export function paceFor(events = [], cards = {}, you) {
   const lateEvents = startOfTurn(events), after = startOfTurnMs(lateEvents);
   const kinds = new Set(events.filter((e) => !lateEvents.includes(e)).map((e) => e.kind));
-  const spell = events.some((e) => e.kind === "play" && cards[e.card_id]?.type === "spell");
+  const stage = stageMs(events, cards, you), spell = stage > 0;
   if (kinds.has("turn_start")) {
     // the last action plays out, a pause, then the turn banner
     const body = bodyOf(kinds);
-    return (spell ? STAGE_MS : 0) + body + (body > 0 ? TURN_PAUSE_MS : 0) + BANNER_MS + after + 100;
+    return stage + body + (body > 0 ? TURN_PAUSE_MS : 0) + BANNER_MS + after + 100;
   }
-  if (spell) return STAGE_MS + AFTER_CAST_MS;
+  if (spell) return stage + AFTER_CAST_MS;
   if (kinds.has("attack") || kinds.has("die")) return 1400;
   if (kinds.has("play") || kinds.has("floop") || kinds.has("activate") || kinds.has("damage") || kinds.has("destroy")) return 1100;
   if (kinds.has("draw")) return 650;
@@ -237,22 +247,45 @@ export function castCaption(f, ctx) {
 
 /**
  * Show cast spells: the card, large, over the middle of the battlefield, with who cast it. Several at once sit side
- * by side. With reduced motion it just stays put for the same time, without the movement.
+ * by side. The opponent's stay longer and have a Continue button (a click on the card, Enter, Space or Escape do the
+ * same): pressing it takes them all away at once and calls ctx.onContinue(), so the game carries on. With reduced motion
+ * a spell just stays put for its time, without the movement.
  */
 function showCasts(casts, ctx, felt) {
+  const you = ctx.view?.you;
+  const shown = [];
+  const dismiss = () => {
+    document.removeEventListener("keydown", onKey, true);
+    shown.forEach((el) => el.remove());
+    ctx.onContinue?.();
+  };
+  const onKey = (e) => {
+    if (!shown.some((el) => el.isConnected)) return void document.removeEventListener("keydown", onKey, true); // gone with a re-render: do not hold the keys
+    if (e.key === "Enter" || e.key === " " || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); dismiss(); }
+  };
   casts.forEach((f, i) => {
     const c = ctx.cards?.[f.card];
     if (!c) return;
+    const theirs = f.seat !== you, ms = castMs(f.seat, you);
     const el = document.createElement("div");
-    el.className = "fx-cast";
+    el.className = `fx-cast${theirs ? " theirs" : ""}`;
     el.setAttribute("role", "status");
     el.style.setProperty("--shift", `${(i - (casts.length - 1) / 2) * 150}px`); // several at once sit side by side
     el.append(cardEl(c), Object.assign(document.createElement("p"), { className: "caption", textContent: castCaption(f, ctx) }));
+    if (theirs) {
+      const go = Object.assign(document.createElement("button"), { type: "button", className: "btn-green continue", textContent: t("anim.continue"), title: t("anim.continue_hint") });
+      go.addEventListener("click", (e) => { e.stopPropagation(); dismiss(); });
+      el.addEventListener("click", dismiss);
+      el.append(go);
+      shown.push(el);
+    }
     felt?.append(el);
     const done = () => el.remove();
-    if (reduced()) { setTimeout(done, CAST_MS); return; }
+    if (theirs && shown.length === 1) { document.addEventListener("keydown", onKey, true); queueMicrotask(() => el.querySelector(".continue")?.focus({ preventScroll: true })); }
+    if (reduced()) { setTimeout(done, ms); return; }
     const at = "translate(calc(-50% + var(--shift)), -50%)";
-    el.animate([{ opacity: 0, transform: `${at} scale(.5) rotate(-8deg)` }, { opacity: 1, transform: `${at} scale(1) rotate(0)`, offset: 0.14 }, { opacity: 1, transform: `${at} scale(1)`, offset: 0.85 }, { opacity: 0, transform: "translate(calc(-50% + var(--shift)), -62%) scale(1.15)" }], { duration: CAST_MS, fill: "both", easing: "ease-out" }).onfinish = done;
+    const appear = 280 / ms, fade = 1 - 340 / ms; // the same quick arrival and leaving, however long it stays
+    el.animate([{ opacity: 0, transform: `${at} scale(.5) rotate(-8deg)` }, { opacity: 1, transform: `${at} scale(1) rotate(0)`, offset: appear }, { opacity: 1, transform: `${at} scale(1)`, offset: fade }, { opacity: 0, transform: "translate(calc(-50% + var(--shift)), -62%) scale(1.15)" }], { duration: ms, fill: "both", easing: "ease-out" }).onfinish = () => { done(); if (shown.every((s) => !s.isConnected)) document.removeEventListener("keydown", onKey, true); };
   });
 }
 

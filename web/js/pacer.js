@@ -28,6 +28,14 @@ export class Pacer {
     this.timer = null;
   }
 
+  /** Shorten the rest after the message just delivered, so the next may be shown `ms` from now at the earliest (Continue on a spell). */
+  releaseTo(ms) {
+    this.readyAt = Math.min(this.readyAt, this.now() + ms);
+    this.timers.clearTimeout(this.timer);
+    this.timer = null;
+    this.#pump();
+  }
+
   get waiting() {
     return this.queue.length;
   }
