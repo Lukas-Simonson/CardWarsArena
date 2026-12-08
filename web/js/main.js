@@ -8,7 +8,7 @@ import { initialState, reduce, setStatus, leave } from "./state.js";
 import { renderGame, updateDetail } from "./render.js";
 import { isMyDecision, LOG_LIMIT } from "./state.js";
 import { ActionPicker, sources, floopKinds, kindKey } from "./picker.js";
-import { plan, applyEffects, paceFor, reduced, restOf, STAGE_MS, TURN_PAUSE_MS, bareTurnChange } from "./anim.js";
+import { plan, applyEffects, paceFor, stageMs, reduced, restOf, TURN_PAUSE_MS, bareTurnChange } from "./anim.js";
 import { Pacer } from "./pacer.js";
 import { preloadArt } from "./preload.js";
 import { loginUrl, accountView, loginErrorText, withoutLoginError } from "./account.js";
@@ -84,7 +84,7 @@ let pendingFx = null; // what to animate on the next render: the step from one v
 // turn to act: there is nothing to watch, and our own move should answer at once.
 const pacer = new Pacer({
   deliver: dispatch,
-  holdFor: (msg) => (msg.view?.phase === "mulligan" ? 0 : paceFor(msg.events, cards)),
+  holdFor: (msg) => (msg.view?.phase === "mulligan" ? 0 : paceFor(msg.events, cards, msg.view?.you)),
   // Our own moves answer at once; but the turn never changes while something is
   // still playing, and not until a short pause after it.
   skipWait: (msg) => isMyDecision(state) && !bareTurnChange(msg),
@@ -467,9 +467,18 @@ function render() {
       // (damage, a death) play once it has been seen.
       const before = { ...state, view: { ...fx.prev, legal: [], awaiting: [] } };
       renderGame($("game"), { state: before, cards, ui: { ...ui, source: "", picker: null, awaitingKind: false, discard: null } }, on);
-      applyEffects($("game"), casts, { ...ctxNow(), view: before.view });
+      const stage = stageMs(fx.events, cards, state.view.you);
+      // Continue on the opponent's spell: what it did is shown now, and the next update waits only for that (not for the rest of the time the card would have stayed).
+      const onContinue = () => {
+        if (!staging) return;
+        clearTimeout(stageTimer);
+        staging = false;
+        pacer.releaseTo(paceFor(fx.events, cards, state.view.you) - stage);
+        render();
+      };
+      applyEffects($("game"), casts, { ...ctxNow(), view: before.view, onContinue });
       staging = fx.staged = true;
-      stageTimer = setTimeout(() => { staging = false; render(); }, STAGE_MS);
+      stageTimer = setTimeout(() => { staging = false; render(); }, stage);
       return;
     }
     // A dialog waits for the motion of this update to finish; a re-render of the same update does not replay it.

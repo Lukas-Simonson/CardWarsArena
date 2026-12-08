@@ -225,3 +225,22 @@ test("plan() gives the numbers of one update their places, and the same update t
   assert.deepEqual(a, b);
   assert.equal(new Set(a.map((f) => `${f.dx},${f.dy}`)).size, 3);
 });
+
+import { CAST_THEIRS_MS, castMs, stageMs, AFTER_CAST_MS } from "../js/anim.js";
+
+test("the opponent's spell stays on show longer than your own", () => {
+  assert.equal(castMs(0, 0), CAST_MS);
+  assert.equal(castMs(1, 0), CAST_THEIRS_MS);
+  assert.ok(CAST_THEIRS_MS >= 2 * CAST_MS, "long enough to read");
+  const mine = [{ kind: "play", player: 0, card: 11, card_id: "corn-scepter" }];
+  const theirs = [{ kind: "play", player: 1, card: 11, card_id: "corn-scepter" }];
+  assert.equal(stageMs(mine, cards, 0), CAST_MS - 150);
+  assert.equal(stageMs(theirs, cards, 0), CAST_THEIRS_MS - 150);
+  assert.equal(stageMs([{ kind: "play", player: 1, card: 10, card_id: "cool-dog" }], cards, 0), 0, "a Creature is not a spell");
+  assert.equal(paceFor(mine, cards, 0), CAST_MS - 150 + AFTER_CAST_MS);
+  assert.equal(paceFor(theirs, cards, 0), CAST_THEIRS_MS - 150 + AFTER_CAST_MS, "the next update waits for the longer spell");
+  // both seats casting in one update: the longer one sets the wait
+  assert.equal(stageMs([...mine, ...theirs], cards, 0), CAST_THEIRS_MS - 150);
+  // a spell and then the turn changing waits for the spell too
+  assert.ok(paceFor([...theirs, { kind: "turn_start", player: 0 }], cards, 0) >= CAST_THEIRS_MS - 150 + BANNER_MS);
+});

@@ -83,3 +83,26 @@ test("a gap delays a message beyond the rest, and skipWait ignores the rest", ()
   p.push({ n: 3, now: true });
   assert.deepEqual(delivered[2], [1500, 3], "delivered immediately");
 });
+
+test("releaseTo shortens the rest after a message, so the next is shown sooner but not at once", () => {
+  let t = 0;
+  const timers = { handles: [], setTimeout(fn, ms) { const h = { fn, at: t + ms }; this.handles.push(h); return h; }, clearTimeout(h) { this.handles = this.handles.filter((x) => x !== h); } };
+  const shown = [];
+  const p = new Pacer({ deliver: (m) => shown.push(m.id), holdFor: () => 6000, now: () => t, timers });
+  p.push({ id: 1 });
+  p.push({ id: 2 });
+  assert.deepEqual(shown, [1], "the second waits for the first's rest");
+  t = 1000;
+  p.releaseTo(1300); // Continue: only what the spell did is still to play
+  assert.deepEqual(shown, [1]);
+  t = 2299;
+  for (const h of timers.handles.filter((x) => x.at <= t)) { timers.handles.splice(timers.handles.indexOf(h), 1); h.fn(); }
+  assert.deepEqual(shown, [1], "not before the shortened rest is over");
+  t = 2300;
+  for (const h of timers.handles.filter((x) => x.at <= t)) { timers.handles.splice(timers.handles.indexOf(h), 1); h.fn(); }
+  assert.deepEqual(shown, [1, 2]);
+  // releasing never lengthens a rest
+  p.push({ id: 3 });
+  p.releaseTo(99999);
+  assert.ok(p.readyAt <= 2300 + 6000);
+});
