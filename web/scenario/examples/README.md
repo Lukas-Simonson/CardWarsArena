@@ -19,10 +19,10 @@ The deck holds the Buildings Farmhouse and Blood Castle to search for.
 
 **What to look at after the Creature is exhausted:**
 
-- the **state shown on Husker Champion** and the **log line** (does it say it floops or exhausts?);
+- the **state shown on Husker Champion** and the **log line**;
 - the **ATK** of the three Creatures. If the exhausted Creature counts as *Flooped*, Druid of the Cob gives Husker Champion +1 and Kernel Queen gets +1 for it. If it is exhausted without being Flooped, no ATK changes;
 - whether it can Fight (an exhausted Creature cannot be Activated), and that it Readies at the start of the next turn.
 
-**What the game does today** (checked against the engine when this was written): the Champion becomes **Flooped**, and the ATKs go from 1, 1, 1 to **Druid 1, Kernel Queen 2, Husker Champion 2**. That is the behaviour #129 reports; whatever is decided for the ruling, these numbers are what should change (or not).
+**What the game should do** (the fix for #129, in its own PR): the Champion becomes **Exhausted** (turned to the top, labelled "Exhausted", the log says "Husker Champion is exhausted"), and the ATKs stay **1, 1, 1**, because it is not Flooped. Without the fix it becomes Flooped and the ATKs go from 1, 1, 1 to Druid 1, Kernel Queen 2, Husker Champion 2.
 
 For comparison, put a Creature with a real FLOOP ability (The Pig) in a lane and Floop it: that one should raise the same ATKs, since it is Flooped.
