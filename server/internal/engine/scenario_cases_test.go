@@ -89,6 +89,7 @@ type caseCreature struct {
 	ATK       *int      `json:"atk,omitempty"`
 	DEF       *int      `json:"def,omitempty"`
 	Exhausted *bool     `json:"exhausted,omitempty"`
+	Status    string    `json:"status,omitempty"` // ready, flooped, fought or exhausted: how it is exhausted, when that matters
 	Burn      *int      `json:"burn,omitempty"`
 	Tokens    *int      `json:"tokens,omitempty"`
 	Gobbled   *[]string `json:"gobbled,omitempty"` // card ids underneath, in any order
@@ -213,6 +214,7 @@ func (le *caseLaneExpect) check(g *Game, p PlayerID, i int, path string, d *diff
 			d.num(path+".creature.atk", g.atk(at), want.ATK)
 			d.num(path+".creature.def", g.def(at), want.DEF)
 			d.flag(path+".creature.exhausted", cr.Status != Ready, want.Exhausted)
+			d.text(path+".creature.status", string(cr.Status), want.Status)
 			d.num(path+".creature.burn", cr.Burn, want.Burn)
 			d.num(path+".creature.tokens", cr.Tokens, want.Tokens)
 			d.ids(path+".creature.gobbled", cr.Gobbled, want.Gobbled)

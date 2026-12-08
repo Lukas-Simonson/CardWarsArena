@@ -78,7 +78,7 @@ created with `AllowUnimplemented`.
   (`amount` is up to that much; 99 heals it all), `heal_hero` (never above 25), `swap_creatures`
   (the card itself and slot), `protect` (Cave of Solitude), `no_combat_damage` (Falling Star),
   `discount_replace` (Pyramidia), `upkeep` (Steakchop), `exhaust` (Ready Creatures become
-  Flooped), `play_building` (a Building from a discard pile into a Lane), `search_building`
+  exhausted, not Flooped: see "Flooped, Fought and exhausted"), `play_building` (a Building from a discard pile into a Lane), `search_building`
   (Deforestation: pick the Building, then, as a second `place` choice, the Lane), `move_damage` (Friendship Bracelet), `make_rainbow` (until end of turn),
   `rainbow_hand` (a card in hand is Rainbow until end of turn), `rebound` (Impossible Possum) and
   `redirect_attack` (Pied Piper), `freeze` (put a frozen token on the Landscapes named by `slot`, or the card's own
@@ -100,13 +100,13 @@ A Landscape may hold one frozen token (`Lane.Frozen`). It keeps its type and the
 - A player removes a token on their own side with the `thaw` action: discard one card from their hand, in the main
   phase, no Actions. Snow Baller's own ability removes the token on its Landscape instead (`thaw` with `self` as the
   first op, so it costs no Actions), and only while it is frozen (`lane_frozen: "own"`).
-- Counts: `frozen_landscapes` (with `scope: "any"` for both sides), `exhausted_creatures` (Flooped or Fought) and
+- Counts: `frozen_landscapes` (with `scope: "any"` for both sides), `exhausted_creatures` (Flooped, Fought or exhausted by an effect) and
   `destroyed` (what the last `destroy_creature` destroyed). **Selector** `frozen` picks Creatures on a frozen (or,
   set to false, unfrozen) Landscape; **Cond** `lane_frozen` is `own` (its Landscape) or `both` (both in its Lane),
   `frozen_landscapes` a range for all the tokens in play, `your_turn`, `hp` (its controller's) and
   `lane_ally_exhausted` (their Creature in its Lane is exhausted).
 - **Target** `exhausted` picks exhausted Creatures. **Restrict** `no_ready`: does not Ready at the start of its
-  controller's turn (Fatigued Librarian, Weakened Warrior; they enter play Flooped with `exhaust` on `self`, and
+  controller's turn (Fatigued Librarian, Weakened Warrior; they enter play exhausted with `exhaust` on `self`, and
   `ready_creature` on `self` when they change Lanes).
 - `move_self` (`to: "empty_own"`, optionally `else_to: "empty_opponent"`, and `else` ops for when there is nowhere)
   moves the Creature to an empty Landscape at the start of the turn: with one place to go it goes, with several its
@@ -456,3 +456,18 @@ own effects, not for burn damage at the start of a turn. "Damages a Creature" (B
 Fight, whichever Creature dealt it. A Creature that is a Gobble stack keeps the burn tokens of everything gobbled. Flameweaver
 and Hot Wheel burn the Creature on either side of the Lane. Hot Wheel burns once per cost of the card, each a token and 1
 damage, so a cost 0 card burns nothing. Scorchcrawler burns for the burn tokens the Creature had when it left play.
+
+## Flooped, Fought and exhausted
+
+A Creature that is not Ready is in one of three states, because the rules tell them apart (RULES.md: "a Flooped Creature is a Creature in the
+Flooped position at the bottom of a Landscape"; a Creature that Fights is turned to the top):
+
+- **Flooped** (`flooped`): it used a FLOOP ability (the `floop` kind, `floop` actions). Only these count for "Flooped Creatures" (Druid of the Cob,
+  Kernel Queen, Cabin of Many Woods, Pied Piper's redirect), and a Flooped Creature cannot be replaced.
+- **Fought** (`fought`): it Fought.
+- **Exhausted** (`exhausted`): an effect exhausted it without a FLOOP: the `exhaust` op (Deforestation's cost, Fatigued Librarian and Weakened Warrior
+  entering play). It cannot Fight and Readies like the others (`ready_creature` readies it), but it is not Flooped, so nothing that counts Flooped Creatures
+  counts it, and it can be replaced. The log says "is exhausted" (the `exhaust` event), not "Floops". The client turns it to the top, like a Fought one,
+  and labels it "Exhausted".
+
+`exhausted` in a target, a count or a condition means any of the three.

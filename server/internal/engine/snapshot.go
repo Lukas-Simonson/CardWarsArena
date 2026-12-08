@@ -130,8 +130,11 @@ func (g *Game) snapshotSeat(p PlayerID, path string, drop func(path, format stri
 // snapshotCreature writes a Creature in play, as its card, damage, exhaustion and the effects a scenario knows.
 func (g *Game) snapshotCreature(c *Creature, path string, take func(Instance, string) string, drop func(path, format string, args ...any)) *ScenarioCreature {
 	out := &ScenarioCreature{Card: take(c.Instance, path+".card"), Damage: c.Damage, Exhausted: c.Status != Ready}
-	if c.Status == Fought {
+	switch c.Status {
+	case Fought:
 		out.ExhaustedBy = "fight"
+	case Exhausted:
+		out.ExhaustedBy = "exhaust"
 	}
 	effect := func(e any) {
 		raw, _ := json.Marshal(e)

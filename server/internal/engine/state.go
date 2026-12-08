@@ -26,14 +26,19 @@ const (
 	PhaseOver     Phase = "over"
 )
 
-// Status is the Ready/Exhausted state of a Creature or Building. Flooped and
-// Fought are both exhausted, but some cards care about which.
+// Status is the Ready/Exhausted state of a Creature or Building. Flooped,
+// Fought and Exhausted are all exhausted, but some cards care about which: a
+// Flooped Creature is one that used a FLOOP ability (see RULES.md), Fought one
+// that Fought, and Exhausted one that an effect exhausted without either (it
+// is not Flooped, so Druid of the Cob and Kernel Queen do not count it).
 type Status string
 
 const (
 	Ready   Status = "ready"
 	Flooped Status = "flooped"
 	Fought  Status = "fought"
+	// Exhausted is exhausted by an effect such as Deforestation's cost: not Ready, but neither Flooped nor Fought.
+	Exhausted Status = "exhausted"
 )
 
 // Instance is one physical copy of a card in a game.

@@ -197,11 +197,11 @@ button:not(:disabled).btn-red:active, button:not(:disabled).btn-green:active { t
    like a card being played. The turn is animated by the settle effect in anim.js. */
 .tile .at { --w: min(calc(94cqh * 5 / 7), max(calc(100cqw - 2 * var(--stat-gutter)), 45cqw)); position: absolute; left: 50%; top: 50%; width: var(--w); aspect-ratio: 5 / 7; transform: translate(-50%, -50%); transition: transform 200ms ease; z-index: 1; }
 .tile .at.flooped { width: calc(var(--w) * .7); transform: translate(-50%, -50%) rotate(-90deg); }
-.tile .at.fought { width: calc(var(--w) * .7); transform: translate(-50%, -50%) rotate(90deg); }
+.tile .at.fought, .tile .at.exhausted { width: calc(var(--w) * .7); transform: translate(-50%, -50%) rotate(90deg); } /* turned the other way from a Flooped one: exhausted by something other than a FLOOP */
 /* Whole pixels, so the card is not drawn across pixel boundaries (soft edges and text). */
 @supports (width: round(down, 10px, 2px)) {
   .tile .at { --w: round(down, min(calc(94cqh * 5 / 7), max(calc(100cqw - 2 * var(--stat-gutter)), 45cqw)), 2px); left: round(down, 50cqw, 1px); top: round(down, 50cqh, 1px); }
-  .tile .at.flooped, .tile .at.fought { width: round(down, calc(var(--w) * .7), 2px); }
+  .tile .at.flooped, .tile .at.fought, .tile .at.exhausted { width: round(down, calc(var(--w) * .7), 2px); }
 }
 .tile .stat { position: absolute; inset-inline-end: 8px; background: #48207c; border: 2px solid #1f1033; color: #fff; border-radius: 999px; padding: 0 10px; font-size: 14px; z-index: 2; }
 .tile .stat { bottom: 8px; }

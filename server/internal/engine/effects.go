@@ -543,7 +543,7 @@ func (g *Game) runOps(ops []card.Op, c effCtx, given [][]TargetRef) []Event {
 			}
 		case "ready_creature":
 			for _, at := range g.creaturesFor(op, c, given) {
-				if cr := g.creatureAt(at); cr.Status == Flooped {
+				if cr := g.creatureAt(at); cr.Status == Flooped || cr.Status == Exhausted { // not one that Fought: as it was
 					cr.Status = Ready
 					ev = append(ev, Event{Kind: EvReady, Player: at.P, Card: cr.UID, Lane: at.Lane})
 				}
@@ -613,7 +613,8 @@ func (g *Game) runOps(ops []card.Op, c effCtx, given [][]TargetRef) []Event {
 		case "exhaust":
 			for _, at := range g.creaturesFor(op, c, given) {
 				if cr := g.creatureAt(at); cr.Status == Ready {
-					cr.Status = Flooped
+					cr.Status = Exhausted // not Flooped: only a FLOOP ability does that
+					ev = append(ev, Event{Kind: EvExhaust, Player: at.P, Card: cr.UID, Lane: at.Lane})
 				}
 			}
 		case "play_building":

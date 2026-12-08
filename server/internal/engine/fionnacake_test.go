@@ -370,7 +370,7 @@ func TestDeforestationExhaustsACreatureAndSearchesForABuilding(t *testing.T) {
 	g.mustFail(t, 1, Action{Kind: ActPlayCard, Card: uid}, ErrBadTarget)
 	g.mustFail(t, 1, Action{Kind: ActPlayCard, Card: uid, CostTargets: [][]TargetRef{{crRef(1, 0)}}, Targets: [][]TargetRef{{laneRef(1, 2)}}}, ErrBadTarget)
 	g.must(t, 1, Action{Kind: ActPlayCard, Card: uid, CostTargets: [][]TargetRef{{crRef(1, 0)}}})
-	if pony.Status != Flooped {
+	if pony.Status != Exhausted { // paid by exhausting it: it is not Flooped, since no FLOOP ability was used (#129)
 		t.Errorf("Pony is %s", pony.Status)
 	}
 	ch := g.State.Choice
