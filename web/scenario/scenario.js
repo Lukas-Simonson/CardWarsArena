@@ -3,7 +3,7 @@
 // here; the game page takes the seat over through the saved session, and a link with ?sandbox=CODE takes the other.
 import { Connection, wsUrl, normaliseServer } from "../js/net.js";
 import { h } from "../js/dom.js";
-import { seatLink, gameLink } from "../js/sandbox.js";
+import { seatLink, gameLink, createFields, FORK_KEY } from "../js/sandbox.js";
 import { parseScenario, problemLines, errorText } from "./model.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -28,6 +28,7 @@ function onMessage(msg) {
     case "joined":
       if (!msg.sandbox) return;
       room = msg;
+      showNotes(msg.warnings ?? []);
       sstore("cw.session", JSON.stringify({ server, room: msg.room, token: msg.token }));
       showMade();
       break;
@@ -36,6 +37,7 @@ function onMessage(msg) {
       $("start").disabled = !open;
       setStatus("");
       if (msg.code === "bad_scenario") showProblems(problemLines(msg), "The server refused this scenario:");
+      else if (msg.code === "bad_log") showProblems([{ path: `log[${msg.params?.index ?? "?"}]`, text: msg.message }], "The recording could not be replayed:");
       else showProblems([{ path: "", text: errorText(msg) }], "Could not start:");
       break;
     case "room_closed":
@@ -43,6 +45,11 @@ function onMessage(msg) {
       break;
   }
 }
+
+/** What loading had to say that is not an error (a renamed card, other card data, a replay that ends elsewhere). */
+const showNotes = (list) => {
+  $("notes").replaceChildren(...(list.length ? [h("b", {}, "Notes about this game:"), h("ul", {}, list.map((p) => h("li", {}, p.text ?? p.code)))] : []));
+};
 
 function showMade() {
   busy = false;
@@ -69,7 +76,7 @@ $("start").onclick = () => {
   if (parsed.error) return showProblems([{ path: "", text: parsed.error }], "Cannot start:");
   showProblems([]);
   const name = store("cw.name") || "Player";
-  if (!conn.send({ type: "create_sandbox", name, scenario: parsed.value })) return showProblems([{ path: "", text: "Not connected to the server yet." }], "Cannot start:");
+  if (!conn.send({ type: "create_sandbox", name, ...createFields(parsed.value) })) return showProblems([{ path: "", text: "Not connected to the server yet." }], "Cannot start:");
   busy = true;
   $("start").disabled = true;
   setStatus("Starting…");
@@ -96,6 +103,17 @@ $("link").onfocus = () => $("link").select();
 $("play").onclick = () => { location.href = gameLink(location.origin, server); };
 $("again").onclick = () => { conn.send({ type: "leave" }); leftRoom(); };
 
+// A fork handed over from the game screen (its Fork button): the recording is waiting in this browser, once. It is put in
+// the box and started as soon as the connection is open.
+let fork = false;
+if (params.get("fork")) {
+  try {
+    const stored = JSON.parse(localStorage.getItem(FORK_KEY) ?? "null");
+    localStorage.removeItem(FORK_KEY);
+    if (stored?.recording) { $("text").value = JSON.stringify(stored.recording, null, 2); fork = true; }
+  } catch { /* nothing was handed over: the box is empty */ }
+}
+
 conn = new Connection({
   url: wsUrl(server),
   onMessage,
@@ -103,6 +121,7 @@ conn = new Connection({
     open = status === "open";
     $("start").disabled = !open || busy;
     if (!room && !busy) setStatus(open ? "" : status === "closed" ? "" : "Connecting…");
+    if (open && fork) { fork = false; $("start").click(); } // after the button is enabled
   },
 });
 conn.open();

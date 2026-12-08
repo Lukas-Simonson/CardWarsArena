@@ -123,7 +123,8 @@ A scenario is refused whole: nothing is partly loaded. A `*ScenarioError` lists 
 Open `/scenario` on the web client (not linked from the game; `node serve.mjs` in `web/` serves it for development, with the
 game server on :8080). Paste a scenario, press **Start** (or **Load an example**), and the first seat is yours. The page
 shows a link with `?sandbox=CODE`: open it in a **second tab** to play the other seat. **Play the first seat here** carries
-this tab on to the game, where a "Sandbox CODE" chip marks the room. A refused scenario is listed under the box, one line per
+this tab on to the game, where a "Sandbox CODE" chip marks the room, with a **Sandbox tools** drawer under the top bar (below). The box takes a scenario, or a **game exported from a sandbox** (a recording: the scenario and its steps), which is replayed to where it ended; notes
+about it (a renamed card, other card data, a replay that ends elsewhere) are shown above the link. A refused scenario is listed under the box, one line per
 problem with its path. The messages behind it are in [protocol.md](protocol.md#sandbox); the page's code is in `web/scenario/`,
 and `web/scenario/example.json` is checked by a test to stay loadable.
 
@@ -176,7 +177,20 @@ A property test (`snapshot_property_test.go`) plays random games of every playab
 player can see: more than a thousand snapshots, every one loading to the same position (ATK and DEF included, except where the turn's tallies could not be kept), a
 little over half with nothing left out.
 
+### The sandbox tools on the game screen
+
+In a sandbox room a drawer under the top bar (`web/js/sandboxui.js`) holds:
+
+- **Undo** takes back the last action or edit (and says how many steps there are since the scenario).
+- **Fork** (with an optional "at step n") makes a copy of the game as it was at that step. A dialog gives a link that opens it in a **new tab** (it is
+  handed over through the browser's storage and started on the scenario page), so this room, and the other seat's tab, are not disturbed.
+- **Export game** shows the recording (scenario and log, stamped with the card data version and where it ends) to copy or download; **Export position**
+  shows the board as it is now as a new scenario, with a list of what it could not write exactly.
+- **Change the game**: add a card to a hand, put a Creature or Building in a lane, set Hit Points, set Actions left, or set a Landscape. These ignore the rules (no
+  cost, no triggers) and can be undone. A Creature's effects (burn tokens and the rest) are not in the form: set those in a scenario.
+- Notes from loading the game (see "Versions, stamps and renamed cards") are listed there too.
+
 ## Not here yet
 
-The sandbox room that plays a scenario is in [protocol.md](protocol.md#sandbox), and the page for it is above. Version stamps, and undo, fork,
-export and edits on the game screen, are later steps of #40. A bot can be one of the players later without changing this format.
+The sandbox room that plays a scenario is in [protocol.md](protocol.md#sandbox), and the page for it is above. Showing the other seat's hand, a bot as an opponent, saved scenarios on accounts and sharing, and puzzles are later
+steps of #40. A bot can be one of the players later without changing this format.
