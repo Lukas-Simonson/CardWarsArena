@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { shelf, pickDeck, inBoxOrder, landscapeTitle, boxColour, diamondColour } from "../js/decklist.js";
+import { shelf, pickDeck, inBoxOrder, landscapeTitle, boxColour, diamondColour, emptyPrefs, cleanPrefs, toggleFavorite, notePlayed, arrange, noView, isFiltering, activeFilters, sortOf, filterChoices, MAX_PLAYED } from "../js/decklist.js";
 
 const cards = {
   pup: { id: "pup", name: "Corn Pup", landscape: "cornfield" },
@@ -20,7 +20,7 @@ const saved = [
 
 test("starters are asked for by words, titled with the deck's own name and led by their Hero", () => {
   const [finn] = shelf(presets, [], cards).starters;
-  assert.deepEqual(finn, { value: "Finn Vs Jake Finn's Deck", name: "Finn's Deck", sub: "Hero: Finn", lands: blue, size: 40, disabled: false, title: "Blue Plains" });
+  assert.deepEqual(finn, { value: "Finn Vs Jake Finn's Deck", kind: "starter", hero: "finn", heroName: "Finn", edited: 0, playedAt: 0, name: "Finn's Deck", sub: "Hero: Finn", lands: blue, size: 40, disabled: false, title: "Blue Plains" });
 });
 
 test("a saved deck is asked for as my:<id>, with its Landscapes worked out from its cards", () => {
@@ -122,4 +122,113 @@ test("a deck's title in the language shown is its name on the shelf; the English
   const [finn] = shelf([{ ...presets[0], title: "Le deck de Finn", owner_title: "Finn" }], [], cards).starters;
   assert.equal(finn.name, "Le deck de Finn");
   assert.equal(finn.value, "Finn Vs Jake Finn's Deck");
+});
+
+// ---- the shelf's search, filters, favorites and order (#124)
+
+const own = (id, name, hero, extra = {}) => ({ id, name, hero, cards: ["pup"], playable: true, problems: [], updated: "2026-01-01T00:00:00Z", last_played: null, ...extra });
+const many = [
+  own("a", "Ponies", "finn", { updated: "2026-03-01T00:00:00Z", last_played: "2026-04-01T00:00:00Z" }),
+  own("b", "burn it down", "jake", { updated: "2026-05-01T00:00:00Z" }),
+  own("c", "Éclair", "finn", { updated: "2026-02-01T00:00:00Z", last_played: "2026-06-01T00:00:00Z" }),
+];
+const boxes = () => shelf(presets, many, cards);
+const names = (list) => list.map((b) => b.name);
+
+test("with no settings the shelf is as it was: starters in the game's order, then the player's own", () => {
+  const { favorites, rest, hidden } = arrange(boxes(), emptyPrefs());
+  assert.deepEqual(favorites, []);
+  assert.deepEqual(names(rest), ["Finn's Deck", "Jake's Deck", "Ponies", "burn it down", "Éclair"]);
+  assert.equal(hidden, 0);
+});
+
+test("favorites are a row of their own ahead of the rest, starters included, and leave the rest", () => {
+  const prefs = toggleFavorite(toggleFavorite(emptyPrefs(), "my:c"), "Finn Vs Jake Jake's Deck");
+  const { favorites, rest } = arrange(boxes(), prefs);
+  assert.deepEqual(names(favorites), ["Jake's Deck", "Éclair"]); // in the chosen order
+  assert.deepEqual(names(rest), ["Finn's Deck", "Ponies", "burn it down"]);
+  assert.deepEqual(toggleFavorite(prefs, "my:c").favorites, ["Finn Vs Jake Jake's Deck"], "starring again takes the star off");
+});
+
+test("sorting: by name (ignoring case and accents), recently played, recently edited", () => {
+  const sort = (s) => names(arrange(boxes(), { ...emptyPrefs(), sort: s }).rest);
+  assert.deepEqual(sort("name"), ["burn it down", "Éclair", "Finn's Deck", "Jake's Deck", "Ponies"]);
+  assert.deepEqual(sort("recent"), ["Éclair", "Ponies", "Finn's Deck", "Jake's Deck", "burn it down"]); // never played ones keep the game's order
+  assert.deepEqual(sort("edited"), ["burn it down", "Ponies", "Éclair", "Finn's Deck", "Jake's Deck"]); // starters were never edited
+});
+
+test("a starter deck's play is remembered in the settings, and counts for Recently played", () => {
+  const prefs = { ...notePlayed(emptyPrefs(), "Finn Vs Jake Jake's Deck", 1_800_000_000), sort: "recent" };
+  assert.deepEqual(names(arrange(boxes(), prefs).rest).slice(0, 3), ["Jake's Deck", "Éclair", "Ponies"]);
+  assert.equal(notePlayed(emptyPrefs(), "my:a", 5).played["my:a"], undefined, "a saved deck's time is the server's");
+  let p = emptyPrefs();
+  for (let i = 0; i < MAX_PLAYED + 5; i++) p = notePlayed(p, `set deck ${i}`, i + 1);
+  assert.equal(Object.keys(p.played).length, MAX_PLAYED);
+  assert.ok(p.played[`set deck ${MAX_PLAYED + 4}`] && !p.played["set deck 0"], "the oldest go first");
+});
+
+test("the default order is the most recently played first once there are many saved decks", () => {
+  assert.equal(sortOf(emptyPrefs(), boxes()), "game");
+  const lots = shelf(presets, Array.from({ length: 9 }, (_, i) => own(`d${i}`, `Deck ${i}`, "finn")), cards);
+  assert.equal(sortOf(emptyPrefs(), lots), "recent");
+  assert.equal(sortOf({ ...emptyPrefs(), sort: "name" }, lots), "name", "a chosen order wins");
+});
+
+test("search matches every word, in the deck's name or its Hero, ignoring case and accents", () => {
+  const find = (query) => names(arrange(boxes(), emptyPrefs(), { ...noView(), query }).rest);
+  assert.deepEqual(find("ECLAIR"), ["Éclair"]);
+  assert.deepEqual(find("jake"), ["Jake's Deck", "burn it down"]); // its Hero is Jake
+  assert.deepEqual(find("finn pon"), ["Ponies"]);
+  assert.deepEqual(find("zzz"), []);
+  assert.deepEqual(find("  "), names(arrange(boxes(), emptyPrefs()).rest), "blank words match everything");
+});
+
+test("filters: kind, Hero, Landscape, playable only; they add up", () => {
+  const set = (view) => names(arrange(shelf(presets, [...many, own("w", "Wip", "finn", { playable: false })], cards), emptyPrefs(), { ...noView(), ...view }).rest);
+  assert.deepEqual(set({ kind: "starter" }), ["Finn's Deck", "Jake's Deck"]);
+  assert.deepEqual(set({ kind: "mine", playable: true }), ["Ponies", "burn it down", "Éclair"]);
+  assert.deepEqual(set({ kind: "mine" }).length, 4);
+  assert.deepEqual(set({ hero: "jake" }), ["Jake's Deck", "burn it down"]);
+  assert.deepEqual(set({ land: "blue_plains" }), ["Finn's Deck"]);
+  assert.deepEqual(set({ hero: "finn", kind: "mine", query: "ponies" }), ["Ponies"]);
+  assert.equal(isFiltering(noView()), false);
+  assert.equal(isFiltering({ ...noView(), land: "x" }), true);
+});
+
+test("the Heroes and Landscapes on offer are those on the shelf", () => {
+  const c = filterChoices(boxes());
+  assert.deepEqual(c.heroes, [{ value: "finn", name: "Finn" }, { value: "jake", name: "Jake" }]);
+  assert.deepEqual(c.lands.sort(), ["blue_plains", "cornfield"]);
+});
+
+test("starter decks can be hidden once the player has a deck of their own to play, and favorites stay", () => {
+  const prefs = { ...emptyPrefs(), hide_starters: true, favorites: ["Finn Vs Jake Jake's Deck"] };
+  const r = arrange(boxes(), prefs);
+  assert.deepEqual(names(r.favorites), ["Jake's Deck"]);
+  assert.deepEqual(names(r.rest), ["Ponies", "burn it down", "Éclair"]);
+  assert.equal(r.hidden, 1);
+  // a player with nothing of their own to play keeps the starters whatever is set
+  const none = arrange(shelf(presets, [], cards), { ...emptyPrefs(), hide_starters: true });
+  assert.equal(none.rest.length, 2);
+  assert.equal(none.hidden, 0);
+});
+
+test("filtering and ordering never change which deck is selected", () => {
+  const b = boxes();
+  const before = pickDeck(b, "my:a");
+  arrange(b, emptyPrefs(), { ...noView(), query: "zzz" });
+  assert.equal(pickDeck(b, "my:a"), before);
+  assert.equal(before, "my:a");
+});
+
+test("the Filters button counts what is on besides the search words", () => {
+  assert.equal(activeFilters(noView(), emptyPrefs()), 0);
+  assert.equal(activeFilters({ ...noView(), query: "pon" }, emptyPrefs()), 0, "the search box shows its own words");
+  assert.equal(activeFilters({ ...noView(), kind: "mine", hero: "finn", land: "cornfield", playable: true }, { ...emptyPrefs(), hide_starters: true }), 5);
+});
+
+test("settings from storage or the server are put right", () => {
+  assert.deepEqual(cleanPrefs(null), emptyPrefs());
+  assert.deepEqual(cleanPrefs({ favorites: ["a", "a", "", 3], hide_starters: "yes", sort: "popular", played: { x: 5, y: -1, z: "no" } }), { favorites: ["a"], hide_starters: false, sort: "", played: { x: 5 } });
+  assert.equal(cleanPrefs({ sort: "name" }).sort, "name");
 });

@@ -349,3 +349,44 @@ func TestTheDailyStatsTableHoldsOnlyADayANameAndANumber(t *testing.T) {
 		t.Errorf("columns %v: nothing about a user, room or game belongs here", cols)
 	}
 }
+
+func TestADeckKeepsWhenItWasPlayedAndThePlayerTheirShelfSettings(t *testing.T) {
+	s, _ := open(t)
+	a, b := user(t, s, "a"), user(t, s, "b")
+	d, err := s.SaveDeck(ctx, Deck{Owner: a.ID, Name: "Ponies", Hero: "finn", Cards: []string{"pony"}})
+	if err != nil || !d.LastPlayed.IsZero() {
+		t.Fatalf("a new deck: %+v, %v", d, err)
+	}
+	at := time.Unix(1_800_000_000, 0)
+	if err := s.MarkDeckPlayed(ctx, a.ID, d.ID, at); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MarkDeckPlayed(ctx, b.ID, d.ID, at); !errors.Is(err, ErrNotFound) {
+		t.Errorf("another player marked it: %v", err)
+	}
+	got, _ := s.Deck(ctx, a.ID, d.ID)
+	if !got.LastPlayed.Equal(at) {
+		t.Errorf("last played %v, want %v", got.LastPlayed, at)
+	}
+	if again, err := s.SaveDeck(ctx, Deck{ID: d.ID, Owner: a.ID, Name: "Ponies II", Hero: "finn", Cards: []string{"pony"}}); err != nil || !again.LastPlayed.Equal(at) {
+		t.Errorf("saving the deck again changed when it was played: %+v, %v", again, err)
+	}
+
+	p, err := s.DeckPrefs(ctx, a.ID)
+	if err != nil || p.Favorites == nil || p.Played == nil || p.HideStarters || p.Sort != "" {
+		t.Fatalf("defaults: %+v, %v", p, err)
+	}
+	want := DeckPrefs{Favorites: []string{"my:" + d.ID}, HideStarters: true, Sort: "recent", Played: map[string]int64{"Finn Vs Jake Finn's Deck": 5}}
+	if err := s.SetDeckPrefs(ctx, a.ID, want); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetDeckPrefs(ctx, a.ID, want); err != nil { // replaces
+		t.Fatal(err)
+	}
+	if got, err := s.DeckPrefs(ctx, a.ID); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("settings %+v, %v, want %+v", got, err, want)
+	}
+	if got, _ := s.DeckPrefs(ctx, b.ID); len(got.Favorites) != 0 || got.HideStarters {
+		t.Errorf("another player's settings are %+v", got)
+	}
+}

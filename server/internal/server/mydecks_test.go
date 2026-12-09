@@ -440,3 +440,82 @@ func TestDeckAPIFailuresCarryACodeAndParams(t *testing.T) {
 		t.Errorf("limit: %s %v", c, p)
 	}
 }
+
+func TestADeckRemembersWhenAGameLastStartedWithIt(t *testing.T) {
+	h := decksHarness(t)
+	var a, b savedDeck
+	h.call("Ada", "POST", "/api/my/decks", finnDeck(t, h)).json(t, &a)
+	h.call("Ada", "POST", "/api/my/decks", finnDeck(t, h)).json(t, &b)
+	if a.LastPlayed != nil {
+		t.Fatalf("a new deck has been played: %v", a.LastPlayed)
+	}
+	ada := h.dialAs("Ada")
+	ada.send(ClientMsg{Type: MsgCreate, Deck: "my:" + a.ID, VsBot: true})
+	ada.expect(MsgJoined)
+	var list []savedDeck
+	h.call("Ada", "GET", "/api/my/decks", nil).json(t, &list)
+	played := map[string]bool{}
+	for _, d := range list {
+		played[d.ID] = d.LastPlayed != nil
+	}
+	if !played[a.ID] || played[b.ID] {
+		t.Errorf("played: %v, want only the deck a game started with", played)
+	}
+	// saving it again keeps when it was played
+	var saved savedDeck
+	h.call("Ada", "PUT", "/api/my/decks/"+a.ID, finnDeck(t, h)).json(t, &saved)
+	if saved.LastPlayed == nil {
+		t.Error("saving a deck forgot when it was played")
+	}
+	// a starter deck is not a saved deck: nothing to note
+	ada2 := h.dialAs("Ada")
+	ada2.send(ClientMsg{Type: MsgCreate, Deck: "jake", VsBot: true})
+	ada2.expect(MsgJoined)
+}
+
+func TestTheShelfSettingsAreKeptPerPlayerAndChecked(t *testing.T) {
+	h := decksHarness(t)
+	if r := h.call("", "GET", "/api/my/deck-prefs", nil); r.status != http.StatusUnauthorized {
+		t.Errorf("a guest read the settings: %d", r.status)
+	}
+	var p deckPrefs
+	h.call("Ada", "GET", "/api/my/deck-prefs", nil).json(t, &p)
+	if p.Favorites == nil || len(p.Favorites) != 0 || p.HideStarters || p.Sort != "" || p.Played == nil {
+		t.Errorf("the defaults are %+v", p)
+	}
+	put := deckPrefs{Favorites: []string{"my:x", "Finn Vs Jake Finn's Deck", "my:x"}, HideStarters: true, Sort: "name", Played: map[string]int64{"Finn Vs Jake Finn's Deck": 100}}
+	var got deckPrefs
+	if r := h.call("Ada", "PUT", "/api/my/deck-prefs", put); r.status != http.StatusOK {
+		t.Fatalf("put: %d %s", r.status, r.body)
+	} else {
+		r.json(t, &got)
+	}
+	if len(got.Favorites) != 2 || got.Favorites[0] != "my:x" || !got.HideStarters || got.Sort != "name" || got.Played["Finn Vs Jake Finn's Deck"] != 100 {
+		t.Errorf("put returned %+v (repeats go, order stays)", got)
+	}
+	var again, grace deckPrefs
+	h.call("Ada", "GET", "/api/my/deck-prefs", nil).json(t, &again)
+	h.call("Grace", "GET", "/api/my/deck-prefs", nil).json(t, &grace)
+	if len(again.Favorites) != 2 || len(grace.Favorites) != 0 || grace.HideStarters {
+		t.Errorf("Ada %+v, Grace %+v: settings are per player", again, grace)
+	}
+	for name, bad := range map[string]any{
+		"an unknown sort":    deckPrefs{Sort: "popularity"},
+		"an empty favorite":  deckPrefs{Favorites: []string{""}},
+		"a long favorite":    deckPrefs{Favorites: []string{strings.Repeat("x", maxPrefKey+1)}},
+		"a negative played":  deckPrefs{Played: map[string]int64{"a": -1}},
+		"an unknown field":   `{"favorites":[],"colour":"red"}`,
+		"something not JSON": `{`,
+	} {
+		if r := h.call("Ada", "PUT", "/api/my/deck-prefs", bad); r.status < 400 {
+			t.Errorf("%s was accepted: %d", name, r.status)
+		}
+	}
+	many := make([]string, maxFavorites+1)
+	for i := range many {
+		many[i] = fmt.Sprint("my:", i)
+	}
+	if r := h.call("Ada", "PUT", "/api/my/deck-prefs", deckPrefs{Favorites: many}); r.status != http.StatusUnprocessableEntity {
+		t.Errorf("too many favorites: %d", r.status)
+	}
+}
