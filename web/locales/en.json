@@ -338,7 +338,6 @@
  "lane.fights": "Fights {name}",
  "lane.flooped": "Flooped, no Fight",
  "lane.exhausted": "Exhausted, no Fight",
- "lane.fought": "Fought",
  "lane.hits_hero": "Hits Hero for {n}",
  "lane.open": "Open lane",
  "lane.open_mine": "Open lane!",

@@ -213,8 +213,7 @@ function laneInfo(m, i, mc, oc) {
     else if (myTurn) { text = t("lane.hits_hero", { n: atk }); bg = "#c4ee9f"; }
     else text = t("lane.ready");
   } else if (mc && mc.status === "flooped") { text = t("lane.flooped"); bg = "#dccbf3"; }
-  else if (mc && mc.status === "fought") { text = t("lane.fought"); bg = "#d9cfb8"; }
-  else if (mc && mc.status === "exhausted") { text = t("lane.exhausted"); bg = "#d9cfb8"; }
+  else if (mc && (mc.status === "fought" || mc.status === "exhausted")) { text = t("lane.exhausted"); bg = "#d9cfb8"; }
   else if (!mc && oc) { text = t(myTurn ? "lane.open_mine" : "lane.open"); bg = "#ffb39e"; }
   return h("div", { class: "info" }, h("span", { class: "pill", title: t("lane.title", { lane: i + 1 }), style: `background:${bg}` }, text));
 }
@@ -255,7 +254,7 @@ function tile(m, seat, i, on) {
     c && h("div", { class: `at ${c.status === "ready" ? "" : c.status}` }, cardEl(ctx.cards[c.card])),
     c && tileStats(ctx.cards[c.card], c),
     c && tokenRow(c.tokens),
-    c && c.status !== "ready" && h("span", { class: "stat" }, t({ fought: "lane.fought", exhausted: "tile.exhausted" }[c.status] ?? "tile.flooped")),
+    c && c.status !== "ready" && h("span", { class: "stat" }, t(c.status === "flooped" ? "tile.flooped" : "tile.exhausted") /* a Creature that Fought is exhausted, as the cards say */),
     c && stats.length > 0 && c.status === "ready" && h("span", { class: "stat" }, fmtJoin(stats)));
 }
 
