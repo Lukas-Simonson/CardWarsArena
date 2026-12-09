@@ -1,6 +1,6 @@
 // What the bar above the player's hand says and offers, from the current
 // selection. Pure: it only reads the view, the context and the picker.
-import { describeAction, cardName, seatName, labelText, summaryText } from "./describe.js";
+import { describeAction, cardName, seatName, labelText, summaryText, playKind } from "./describe.js";
 import { t, fmtList } from "./i18n.js";
 import { kindLabel, kindKey, parseToken } from "./picker.js";
 
@@ -44,7 +44,7 @@ export function buildPrompt(ctx, myDecision, source, picker, awaitingKind) {
     if (action) {
       const summary = summaryText(ctx, action, name);
       out.text = summary ?? describeAction(ctx, action);
-      out.confirm = summary && !(action.targets ?? []).some((s) => s?.length) ? t("confirm.anyway", { name }) : confirmLabel(action, name);
+      out.confirm = summary && !(action.targets ?? []).some((s) => s?.length) ? t("confirm.anyway", { name, kind: playKind(ctx, action) }) : confirmLabel(action, name);
     }
     return out;
   }

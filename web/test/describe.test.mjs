@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   describeAction, describeEvent, describeRef, isKnownAction, actionMatches, filterActions,
-  handSelection, laneSelection, sameSelection, instName, landscapeName, } from "../js/describe.js";
+  handSelection, laneSelection, sameSelection, instName, landscapeName, summaryText, playKind, } from "../js/describe.js";
 import { ctxFor, view } from "./fixtures.mjs";
 
 const ctx = ctxFor();
@@ -206,4 +206,17 @@ test("freezing and thawing, and the new actions, read in plain words", () => {
   assert.match(describeEvent(ctx, { kind: "freeze", player: 0, lane: 1 }), /lane 2 Landscape is frozen/);
   assert.match(describeEvent(ctx, { kind: "thaw", player: 0, lane: 1 }), /lane 2 Landscape thaws/);
   assert.match(describeAction(ctx, { kind: "thaw", lane: 3, card: 10 }), /remove the frozen token from your lane 4 Landscape/);
+});
+
+test("declining every optional part is worded by what is played: a card that still enters play, Floops or Fights does not 'do nothing' (#165)", () => {
+  const skip = { targets: [[]], skip_labels: [{ text: "Don't deal damage" }], labels: [{ text: "Deal damage to" }] };
+  const say = (a, name) => summaryText(ctx, { ...skip, ...a }, name);
+  assert.equal(say({ kind: "play_card", card: 11, lane: 0 }, "Corn Scepter"), "This won't do anything: Corn Scepter has nothing chosen.", "a spell really does nothing");
+  assert.equal(say({ kind: "play_card", card: 10, lane: 2 }, "Cool Dog"), "Cool Dog will enter play without using its ability: nothing is chosen.");
+  assert.equal(say({ kind: "play_card", card: 12, lane: 1 }, "Blood Fortress"), "Blood Fortress will enter play without using its ability: nothing is chosen.", "a Building too");
+  assert.equal(say({ kind: "floop", lane: 0 }, "The Pig"), "The Pig will Floop, but its ability will do nothing: nothing is chosen.");
+  assert.equal(say({ kind: "activate", lane: 0 }, "The Pig"), "The Pig's ability will do nothing: nothing is chosen.");
+  assert.equal(say({ kind: "attack", lane: 0 }, "The Pig"), "The Pig will Fight without using its ability: nothing is chosen.");
+  assert.equal(playKind(ctx, { kind: "thaw" }), "other");
+  assert.equal(summaryText(ctx, { kind: "play_card", card: 10, targets: [[]] }, "Cool Dog"), null, "no wording for skipping: nothing to say");
 });

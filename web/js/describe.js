@@ -149,13 +149,27 @@ function chooseText(ctx, a) {
 export function summaryText(ctx, a, name) {
   const skips = a.skip_labels ?? [], labels = a.labels ?? [], slots = a.targets ?? [];
   if (!skips.some(Boolean)) return null;
-  if (slots.every((s) => !s?.length)) return t("summary.nothing", { name });
+  if (slots.every((s) => !s?.length)) return t("summary.nothing", { name, kind: playKind(ctx, a) });
   const parts = [];
   slots.forEach((s, i) => {
     if (s?.length) parts.push(withLabel(labels[i], s.map((r) => describeRef(ctx, r)).join(t("targets.and"))));
     else if (skips[i] && !slotFilled(a, i)) parts.push(labelText(skips[i]));
   });
   return t("summary.sentence", { parts: parts.join(t("summary.sep")) });
+}
+
+/**
+ * What playing or using a card is, for wording what declining its optional parts means: a "spell" (it does nothing),
+ * "enter" for a Creature or Building (the card still enters play), "floop", "activate" or "attack" (the card still does that),
+ * or "other".
+ */
+export function playKind(ctx, a) {
+  if (a.kind === "floop" || a.kind === "activate" || a.kind === "attack") return a.kind;
+  if (a.kind !== "play_card" && a.kind !== "play_pending") return "other";
+  const v = ctx.view;
+  const card = a.kind === "play_card" ? v.players[v.you].hand.find((c) => c.uid === a.card)?.card : v.pending?.card;
+  const type = ctx.cards?.[card]?.type;
+  return type === "spell" ? "spell" : type ? "enter" : "other";
 }
 
 /** Is target slot i filled, or, when it shares a target with others (Group), is any slot of its group? */
