@@ -196,8 +196,13 @@ func (g *Game) validatePlayTargets(p PlayerID, in Instance, c *card.Card, a Acti
 		}
 		// Targets are judged against the board as it will be once the card
 		// is placed (a replaced Creature is already gone).
-		h := g.Clone()
-		h.place(p, in, a.Lane)
+		h, asks := g.enterTriggerAsks(p, in, a.Lane, e)
+		if !asks { // its `if` fails: it will do nothing, so nothing is asked
+			if len(a.Targets) > 0 {
+				return ErrBadTarget
+			}
+			return nil
+		}
 		usable, err := h.checkTargets(e.Targets, a.Targets, h.placedCtx(p, a.Lane))
 		if !usable {
 			if len(a.Targets) > 0 {
@@ -349,6 +354,15 @@ func costEffect(c *card.Card) *card.Effect {
 	return nil
 }
 
+// enterTriggerAsks places in on a copy of the game, as it will be when the card has entered play, and says whether
+// its enter-play trigger e (which has targets) will fire, so that it needs them: a trigger whose `if` does not hold does
+// nothing, and the player is not asked about it. The copy is returned for judging the targets against.
+func (g *Game) enterTriggerAsks(p PlayerID, in Instance, lane int, e *card.Effect) (*Game, bool) {
+	h := g.Clone()
+	h.place(p, in, lane)
+	return h, e.If == nil || h.cond(*e.If, h.placedCtx(p, lane).source())
+}
+
 // enterEffect returns a card's enter-play trigger, if it has one.
 func enterEffect(c *card.Card) *card.Effect {
 	for i := range c.Effects {
@@ -438,10 +452,10 @@ func (g *Game) pendingActions(p PlayerID) []Action {
 		for lane := 0; lane < NumLanes; lane++ {
 			choices := [][][]TargetRef{nil}
 			if e := enterEffect(c); e != nil && len(e.Targets) > 0 {
-				h := g.Clone()
-				h.place(p, in, lane)
-				if combos := h.targetCombos(e.Targets, h.placedCtx(p, lane), maxTargetCombos); len(combos) > 0 {
-					choices = combos
+				if h, asks := g.enterTriggerAsks(p, in, lane, e); asks {
+					if combos := h.targetCombos(e.Targets, h.placedCtx(p, lane), maxTargetCombos); len(combos) > 0 {
+						choices = combos
+					}
 				}
 			}
 			for _, t := range choices {
