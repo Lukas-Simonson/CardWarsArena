@@ -250,7 +250,7 @@ And with that, you're ready for battle! You can play with your new deck against 
 - **Cross Pollination:** Remember that Rainbow Creatures do not count as Cornfield, Useless Swamp, SandyLands, or Blue Plains Creatures.
 - **Cross Pollination:** If you have 4 Cornfield Landscapes, you only control 1 type of Landscape. Alternate artwork does not count; only the name on the Landscape matters. Facedown Landscapes have no name, so you get no bonus for them.
 - **Crystal Palace:** The Creature you target doesn’t have to be in the same Lane as this Building.
-- **Deforestation:** You do not pay any action costs on the Building, but you do have to pay any additional costs. Exhausting a Creature to pay for it is not a Floop: the Creature is exhausted (it cannot Fight, and readies at the start of your turn) but is not a Flooped Creature, so Druid of the Cob and Kernel Queen do not count it. The same goes for any effect that says "exhaust" without Flooping.
+- **Deforestation:** You do not pay any action costs on the Building, but you do have to pay any additional costs.
 - **Druid of the Cob:** A Flooped Creature is a Creature in the Flooped position at the bottom of a Landscape. A Creature with a Floop ability that Fights is an exhausted Creature.
 - **Dr. Death:** To pay the cost of using its ability, the good Doctor can either destroy itself or another Creature your control.
 - **Fairy Shepherd:** The +2 DEF lasts only while this Creature is in play. It does not heal a Creature. If, for example, a Creature has 7 damage on it and 7 printed DEF when an adjacent Fairy Shepherd leaves play, the 7 DEF Creature is immediately destroyed. However, if you replaced the Fairy Shepherd with another Fairy Shepherd (or any Creature that could give +DEF to adjacent Creatures), the damaged Creature would remain alive.
@@ -295,7 +295,7 @@ And with that, you're ready for battle! You can play with your new deck against 
 - **Tired Wombat:** If there are no empty Landscapes, it remains where it is
 - **Tornado Wall of Fire:** Note that the +3 ATK bonus applies while attacking or defending in place of the Pied Piper.
 - **Travelin’ Skeleton:** Both of your Creatures swap at the same time.
-- **Unempty Coffin:** A Creature’s cost cannot be reduced below 0. It lowers the Landscapes the Creature needs as well as the Actions (so a Cornfield Creature of cost 2 played after it needs only 1 Cornfield), but never below the one Landscape of its type that any card with a Landscape type needs (see Cost 0 Cards). Adored Cobnoblin, which also reduces the next Creature's cost, works the same way.
+- **Unempty Coffin:** A Creature’s cost cannot be reduced below 0.
 - **Vampire Lord:** If it has 1 DEF remaining and it takes 1 damage and deals 1 damage during a Fight, it lives that round.
 - **Wall of Sand:** Remember that Rainbow Creatures do not count as Cornfield, Useless Swamp, SandyLands, or Blue Plains Creatures.
 - **Woad Talisman:** Remember that Rainbow Creatures do not count as Cornfield, Useless Swamp, SandyLands, or Blue Plains Creatures.
@@ -303,3 +303,11 @@ And with that, you're ready for battle! You can play with your new deck against 
 - **Woadic Weirdo:** The card you reveal becomes a Rainbow card temporarily, so you do not need the required Landscape types to play it
 - **ZaZo's Magic Seeds:** Remember that Rainbow Creatures do not count as Cornfield, Useless Swamp, SandyLands, or Blue Plains Creatures.
 
+
+## Further Clarification
+
+*This section is **not from the rule books.** Everything above is taken directly from them and is not edited here. This is where this project records how the game engine rules on a point the rule books do not settle, so that nobody has to guess. Where a ruling here changes what the game does, the issue or pull request that decided it is named.*
+
+- **Deforestation** (#129): The Creature you exhaust to pay for it is exhausted, not Flooped, because no FLOOP ability was used. It cannot Fight, and it readies at the start of your turn, but it is not a Flooped Creature, so Druid of the Cob, Kernel Queen, Cabin of Many Woods and Pied Piper's redirect do not count it. The same goes for any effect that says "exhaust" without Flooping (Fatigued Librarian and Weakened Warrior enter play exhausted this way).
+- **Unempty Coffin and Adored Cobnoblin** (#126): Reducing the cost of the next Creature lowers the Landscapes it needs as well as the Actions (so a Cornfield Creature of cost 2 played after Unempty Coffin needs only 1 Cornfield), but never below the one Landscape of its type that any card with a Landscape type needs (see "Cost 0 Cards" above).
+- **Cost 0 cards with a Landscape type** (#126): Following "Cost 0 Cards" above, a card with a Landscape type needs at least one face-up Landscape of that type even when it costs 0 or is reduced to 0 (Fire Dog, Hot Shot, a Lost Golem reduced to 0). A face-down Landscape has no type. A Rainbow card needs no particular Landscape.

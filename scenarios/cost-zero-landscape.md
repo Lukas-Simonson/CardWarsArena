@@ -1,7 +1,7 @@
 # A card reduced to cost 0 still needs one Landscape of its type
 
 **Issue:** [#126](https://github.com/Lukas-Simonson/CardWarsArena/issues/126) (fixed).
-**Rule** (RULES.md, "Cost 0 Cards"): "Cards that cost 0 and cards that have their cost reduced to 0 by other effects that have a Landscape type still require you to control at least 1 Landscape of that type in order to play them." Rainbow cards need no particular Landscape.
+**Rule** (RULES.md, "Cost 0 Cards", from the rule book; the project's further rulings are under "Further Clarification" there): "Cards that cost 0 and cards that have their cost reduced to 0 by other effects that have a Landscape type still require you to control at least 1 Landscape of that type in order to play them." Rainbow cards need no particular Landscape.
 **Cards:** Unempty Coffin ("Reduce the cost of the next Creature you play this turn by 2 actions"), Earth Mover (Cornfield, cost 2), Lost Golem (Sandy Lands, cost 3, "costs 1 less for each other Creature you have played this turn"), Fire Dog (Lava Flats, cost 0). Cardboard Mansion works like Lost Golem.
 
 ## What it tests

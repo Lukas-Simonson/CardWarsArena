@@ -489,4 +489,4 @@ low it goes (RULES.md, "Cost 0 Cards", `canAfford`):
   A face-down Landscape has no type.
 - **A Rainbow card needs no particular Landscape**, so a Rainbow card at cost 0 can be played with every Landscape face down.
 
-Fern's free Creature (`FreeCost`) and Pyramidia (`ReplaceDiscount`, "pay 1 less action") lower only the Actions.
+Fern's free Creature (`FreeCost`) and Pyramidia (`ReplaceDiscount`, "pay 1 less action") lower only the Actions. The rulings that the rule books do not settle (the discount lowering Landscapes, Deforestation's exhaust) are recorded in RULES.md under "Further Clarification", which is not from the rule books.
