@@ -16,7 +16,7 @@ It is turn 3 and the first seat (Finn) is to act. Both seats are burning.
 |---|---|---|
 | Finn (you) | the player, 3 tokens, HP 20; Wall of Ears (DEF 4, exhausted so that you have no Fight to make) in Lane 1 with 1 token | HP down by 3; Wall of Ears DEF 4 to 3 |
 | Jake (opponent) | the player, 2 tokens, HP 20 | HP 20 to 18 |
-| Jake | Wall of Ears, Lane 1, 2 tokens | DEF 4 to 2: it survives |
+| Jake | Wall of Ears, Lane 4, 2 tokens | DEF 4 to 2: it survives |
 | Jake | The Pig, Lane 2, 3 damage already (DEF 1 left), 2 tokens | it dies |
 | Jake | Pony, Lane 3, 1 damage already (DEF 4 left), 1 token | DEF 4 to 3: it survives |
 
@@ -24,7 +24,7 @@ It is turn 3 and the first seat (Finn) is to act. Both seats are burning.
 
 1. Paste the scenario below on the `/scenario` page (see [server/docs/scenario.md](../server/docs/scenario.md)) and press Start.
 2. End your turn (with your only Creature exhausted there is nothing to Fight with). Watch Jake's side as his turn starts.
-3. Then, as Jake (in a sandbox room you play both seats), Fight with his Pony in Lane 3 (the Lane in front of it is empty, so it hits Finn for 1), which ends his turn. Watch Finn's side as your turn starts.
+3. Then, as Jake (in a sandbox room you play both seats), Fight with his Pony (Lane 3) and his Wall of Ears (Lane 4). The Lanes in front of them are empty, so they hit Finn for 1 and 2, and the turn ends. Watch Finn's side as your turn starts.
 
 ## What to look for
 
@@ -33,7 +33,7 @@ It is turn 3 and the first seat (Finn) is to act. Both seats are burning.
   (Jake 18, Wall of Ears 2, Pony 3), and The Pig is shown dying with it. Draws come after.
 - The HP bar and the Creatures that die were already timed with the animation; the numbers are what moved.
 - The burn tokens stay, so the next turn start burns again.
-- Same for your own side at the start of your turn: HP 3 lower (19 to 16, after the Pony's hit), Wall of Ears DEF 4 to 3.
+- Same for your own side at the start of your turn: HP 3 lower (17 to 14, after the two hits), Wall of Ears DEF 4 to 3.
 
 ## The scenario
 
@@ -109,16 +109,7 @@ It is turn 3 and the first seat (Finn) is to act. Both seats are burning.
       ],
       "lanes": [
         {
-          "landscape": "cornfield",
-          "creature": {
-            "card": "wall-of-ears",
-            "effects": [
-              {
-                "type": "burn_token",
-                "count": 2
-              }
-            ]
-          }
+          "landscape": "cornfield"
         },
         {
           "landscape": "cornfield",
@@ -147,7 +138,16 @@ It is turn 3 and the first seat (Finn) is to act. Both seats are burning.
           }
         },
         {
-          "landscape": "cornfield"
+          "landscape": "cornfield",
+          "creature": {
+            "card": "wall-of-ears",
+            "effects": [
+              {
+                "type": "burn_token",
+                "count": 2
+              }
+            ]
+          }
         }
       ]
     }
