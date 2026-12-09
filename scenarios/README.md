@@ -11,6 +11,7 @@ Positions to start a game from, for trying a card or a bug by hand. Each file he
 | [cost-zero-landscape.md](cost-zero-landscape.md) | [#126](https://github.com/Lukas-Simonson/CardWarsArena/issues/126): a card reduced to cost 0 (or printed 0) still needs one Landscape of its type |
 | [fire-dog-no-burn.md](fire-dog-no-burn.md) | [#105](https://github.com/Lukas-Simonson/CardWarsArena/issues/105): Fire Dog asks for a target only when a Creature has a burn token |
 | [burn-turn-start.md](burn-turn-start.md) | [#125](https://github.com/Lukas-Simonson/CardWarsArena/issues/125): burn damage and the numbers it changes show together, at the start of a turn (see also [#161](https://github.com/Lukas-Simonson/CardWarsArena/issues/161)) |
+| [mummy-offer-after-choice.md](mummy-offer-after-choice.md) | [#169](https://github.com/Lukas-Simonson/CardWarsArena/issues/169): a start-of-turn "return to hand" offer is kept after another trigger's question is answered |
 
 ## Adding one
 

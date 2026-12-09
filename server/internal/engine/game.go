@@ -231,8 +231,10 @@ func (g *Game) Apply(p PlayerID, a Action) ([]Event, error) {
 		return nil, err
 	}
 	a, _ = g.resolveOption(p, a) // validated above
-	if !g.usesOffer(p, a) {
-		g.clearOffers() // anything else the player does lets the offers pass
+	// Anything else the player does lets the offers pass, except answering a question: that is still the start of
+	// the turn (another trigger asked first), and the offers are waiting behind it.
+	if !g.usesOffer(p, a) && a.Kind != ActChoose {
+		g.clearOffers()
 	}
 	var ev []Event
 	switch a.Kind {
