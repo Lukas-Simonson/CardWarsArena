@@ -8,6 +8,7 @@
 import { cardEl } from "./card.js";
 import { t } from "./i18n.js";
 import { cardName, seatName } from "./describe.js";
+import { tileStats, tokenRow } from "./render.js";
 
 const MAX_HP = 25;
 export const HIT_DELAY = 260;   // the blow lands this long after the lunge starts
@@ -116,8 +117,9 @@ export function plan(prev, view, events = [], ctx = {}) {
   }
   for (const [uid, b] of cBefore) {
     if (cAfter.has(uid)) continue;
-    if (diedLate.has(uid)) fx.push({ t: "ghost", seat: b.seat, lane: b.lane, card: b.thing.card, status: b.thing.status, delay: DIE_DELAY, late: true });
-    else fx.push({ t: "ghost", seat: b.seat, lane: b.lane, card: b.thing.card, status: b.thing.status, delay: diedUids.has(uid) ? DIE_DELAY : 0 });
+    // the ghost keeps what the Creature showed (ATK, DEF, tokens) until it goes
+    if (diedLate.has(uid)) fx.push({ t: "ghost", seat: b.seat, lane: b.lane, card: b.thing.card, status: b.thing.status, thing: b.thing, delay: DIE_DELAY, late: true });
+    else fx.push({ t: "ghost", seat: b.seat, lane: b.lane, card: b.thing.card, status: b.thing.status, thing: b.thing, delay: diedUids.has(uid) ? DIE_DELAY : 0 });
   }
 
   const bBefore = index(prev, "building"), bAfter = index(view, "building");
@@ -149,7 +151,7 @@ export function plan(prev, view, events = [], ctx = {}) {
   for (const e of lateEvents) {
     const burn = e.cause === "burn";
     switch (e.kind) {
-      case "damage": fx.push({ t: "hit", seat: e.player, lane: e.lane ?? 0, amount: e.amount, delay: 0, burn, late: true }); break;
+      case "damage": fx.push({ t: "hit", seat: e.player, lane: e.lane ?? 0, amount: e.amount, delay: 0, burn, late: true, wasHurt: (cBefore.get(e.card)?.thing.damage ?? 0) > 0 }); break;
       case "hp_loss": fx.push({ t: "hp", seat: e.player, amount: e.amount, delay: 0, burn, late: true }); break;
       case "heal": fx.push({ t: "heal", seat: e.player, lane: e.lane ?? 0, amount: e.amount, delay: 0, late: true }); break;
       case "hp_gain": fx.push({ t: "hpgain", seat: e.player, amount: e.amount, delay: 0, late: true }); break;
@@ -332,8 +334,49 @@ function staticNumbers(root, fx) {
   }
 }
 
+/**
+ * The numbers at the start of a new turn (a Creature's DEF left, a player's HP) arrive already changed by burning, but
+ * the burning is shown after the banner. Show the numbers as they were until then, and change them as it plays (HIT_AT
+ * after its start, as the number floats up). `net` is how much the effects take off: a Creature's DEF or a player's HP is
+ * shown that much higher until then.
+ */
+const NUMBER_AT = 150;
+export function holdNumbers(root, fx) {
+  const change = new Map(); // element -> { net, at }
+  const note = (el, net, at) => {
+    if (!el || !net) return;
+    const c = change.get(el) ?? { net: 0, at: Infinity };
+    c.net += net; c.at = Math.min(c.at, at);
+    change.set(el, c);
+  };
+  for (const f of fx) {
+    if (!f.late || !f.amount) continue;
+    const at = (f.delay ?? 0) + NUMBER_AT;
+    switch (f.t) {
+      case "hit": {
+        const el = root.querySelector(`.tile[data-seat="${f.seat}"][data-lane="${f.lane}"] .tstat.def`);
+        note(el, f.amount, at);
+        // a Creature not yet hurt is not shown hurt (the colour) until the damage
+        if (el?.classList?.contains("hurt") && f.wasHurt === false) { el.classList.remove("hurt"); setTimeout(() => el.classList.add("hurt"), at); }
+        break;
+      }
+      case "heal": note(root.querySelector(`.tile[data-seat="${f.seat}"][data-lane="${f.lane}"] .tstat.def`), -f.amount, at); break;
+      case "hp": note(root.querySelector(`.shield[data-seat="${f.seat}"] span`), f.amount, at); break;
+      case "hpgain": note(root.querySelector(`.shield[data-seat="${f.seat}"] span`), -f.amount, at); break;
+    }
+  }
+  for (const [el, { net, at }] of change) {
+    const node = el.lastChild; // the number: DEF has a label before it, the shield's span is only the number
+    const final = parseInt(node?.textContent, 10);
+    if (!Number.isFinite(final)) continue;
+    node.textContent = String(final + net);
+    setTimeout(() => { node.textContent = String(final); }, at);
+  }
+}
+
 /** Play the effects on the freshly rendered scene in `root`. */
 export function applyEffects(root, fx, ctx) {
+  holdNumbers(root, fx);
   showCasts(fx.filter((f) => f.t === "cast"), ctx, root.querySelector(".felt"));
   if (reduced()) staticNumbers(root, fx);
   if (!fx.length || reduced()) return;
@@ -409,6 +452,9 @@ export function applyEffects(root, fx, ctx) {
         // Animate the card, not .at: .at carries the centring and the sideways
         // turn in its own transform, which an animation on it would replace.
         t.append(at);
+        const keep = f.thing && ctx.cards[f.card] ? [tileStats(ctx.cards[f.card], f.thing), ...tokenRow(f.thing.tokens)] : [];
+        keep.forEach((el) => t.append(el));
+        keep.forEach((el) => el.animate?.([{ opacity: 1 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }], { duration: 560, delay: f.delay, easing: "ease-in", fill: "both" }).addEventListener("finish", () => el.remove()));
         const a = face.animate([{ opacity: 1, transform: "none" }, { opacity: 1, transform: "scale(1.05) rotate(-4deg)", offset: 0.3 }, { opacity: 0, transform: "scale(.5) rotate(14deg)", filter: "grayscale(1)" }], { duration: 560, delay: f.delay, easing: "ease-in", fill: "both" });
         a.onfinish = () => at.remove();
         break;

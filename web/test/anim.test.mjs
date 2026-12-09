@@ -26,7 +26,8 @@ test("a Creature that appears drops in on its side; one that leaves leaves a gho
 
   const gone = next((v) => { v.players[1].lanes[0].creature = null; });
   const fx = plan(view(), gone, [{ kind: "die", player: 1, card: 30 }], ctx);
-  assert.deepEqual(fx, [{ t: "ghost", seat: 1, lane: 0, card: "cool-dog", status: "ready", delay: DIE_DELAY }]);
+  assert.deepEqual(fx, [{ t: "ghost", seat: 1, lane: 0, card: "cool-dog", status: "ready", thing: fx[0].thing, delay: DIE_DELAY }]);
+  assert.equal(fx[0].thing.card, "cool-dog", "the ghost keeps what the Creature showed (ATK, DEF, tokens) until it goes");
   assert.equal(plan(view(), gone, [{ kind: "bounce", player: 1, card: 30 }], ctx)[0].delay, 0, "bounced, not destroyed: no lingering");
 });
 
@@ -243,4 +244,45 @@ test("the opponent's spell stays on show longer than your own", () => {
   assert.equal(stageMs([...mine, ...theirs], cards, 0), CAST_THEIRS_MS - 150);
   // a spell and then the turn changing waits for the spell too
   assert.ok(paceFor([...theirs, { kind: "turn_start", player: 0 }], cards, 0) >= CAST_THEIRS_MS - 150 + BANNER_MS);
+});
+
+test("the numbers burning changes are held until its animation, then change (#125)", async (t) => {
+  const { holdNumbers } = await import("../js/anim.js");
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const node = (n) => ({ textContent: String(n) });
+  const def = { lastChild: node(1) }, hp = { lastChild: node(20) }, other = { lastChild: node(3) };
+  const root = { querySelector: (sel) => ({
+    '.tile[data-seat="1"][data-lane="2"] .tstat.def': def,
+    '.shield[data-seat="0"] span': hp,
+    '.tile[data-seat="0"][data-lane="0"] .tstat.def': other,
+  })[sel] ?? null };
+  holdNumbers(root, [
+    { t: "hit", seat: 1, lane: 2, amount: 1, delay: 3000, late: true },
+    { t: "hit", seat: 1, lane: 2, amount: 2, delay: 3000, late: true }, // two hits on one Creature
+    { t: "hp", seat: 0, amount: 2, delay: 3000, late: true },
+    { t: "hit", seat: 0, lane: 0, amount: 1, delay: 0 },                // not the start of a turn: left alone
+    { t: "hit", seat: 1, lane: 5, amount: 1, delay: 3000, late: true }, // the Creature died: nothing on screen
+  ]);
+  assert.equal(def.lastChild.textContent, "4", "DEF shows what it was before the burning");
+  assert.equal(hp.lastChild.textContent, "22");
+  assert.equal(other.lastChild.textContent, "3");
+  t.mock.timers.tick(3100);
+  assert.equal(def.lastChild.textContent, "4", "not yet: the animation has not started");
+  t.mock.timers.tick(100);
+  assert.equal(def.lastChild.textContent, "1");
+  assert.equal(hp.lastChild.textContent, "20");
+});
+
+test("a Creature that burning kills keeps its numbers until it dies, and a hit on a Creature not yet hurt waits to turn it red (#125)", () => {
+  const prev = view();
+  prev.players[1].lanes[0].creature = { uid: 90, card: "cool-dog", status: "ready", damage: 0, tokens: { attack: 1 } };
+  prev.players[1].lanes[1].creature = { uid: 91, card: "cool-dog", status: "ready", damage: 1 };
+  const events = [{ kind: "turn_start", player: 1 }, { kind: "damage", player: 1, lane: 0, card: 90, amount: 1, cause: "burn" }, { kind: "damage", player: 1, lane: 1, card: 91, amount: 1, cause: "burn" }, { kind: "die", player: 1, lane: 0, card: 90 }];
+  const v = next((x) => { x.players[1].lanes[0].creature = null; x.players[1].lanes[1].creature = { uid: 91, card: "cool-dog", status: "ready", damage: 2 }; });
+  const fx = plan(prev, v, events, ctx);
+  const ghost = fx.find((f) => f.t === "ghost");
+  assert.equal(ghost.thing.tokens.attack, 1);
+  assert.equal(ghost.thing.damage, 0);
+  const hits = fx.filter((f) => f.t === "hit");
+  assert.deepEqual(hits.map((f) => [f.lane, f.wasHurt]), [[0, false], [1, true]]);
 });
