@@ -12,7 +12,8 @@ import { plan, applyEffects, paceFor, stageMs, reduced, restOf, TURN_PAUSE_MS, b
 import { Pacer } from "./pacer.js";
 import { preloadArt } from "./preload.js";
 import { loginUrl, accountView, loginErrorText, withoutLoginError } from "./account.js";
-import { shelf, pickDeck, inBoxOrder, boxColour, diamondColour, RANDOM, botDeckFor } from "./decklist.js";
+import { shelf, pickDeck, inBoxOrder, boxColour, diamondColour, RANDOM, botDeckFor, emptyPrefs, cleanPrefs, toggleFavorite, notePlayed, arrange, noView, showControls, filterChoices } from "./decklist.js";
+import { shelfBar } from "./shelfbar.js";
 import { createBuilder } from "./builder.js";
 import { h } from "./dom.js";
 import { APP_NAME } from "./brand.js";
@@ -66,6 +67,9 @@ let decks = [];
 let catalogError = "";
 let account = accountView(null, null);
 let myDecks = []; // the signed-in player's saved decks
+let prefs = emptyPrefs(); // what the deck shelf remembers: favorites, hidden starters, order (on the account when signed in, else in this browser)
+let shelfView = noView(); // the search and filters on the shelf: not remembered
+let shelfSearch = null; // the search box, kept between draws so typing is not interrupted
 let selectedDeck = ""; // the deck on the shelf that will be played
 // What the player is in the middle of: the card they clicked (source), the
 // picker that tracks their choices for it, and what the card on show is.
@@ -297,7 +301,10 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && (ui.picker || ui.discard != null)) { ui.discard = null; resetSelection(); render(); }
 });
 
-const form = () => ({ name: $("name").value, deck: selectedDeck });
+const form = () => {
+  setPrefs(notePlayed(prefs, selectedDeck, Math.floor(Date.now() / 1000)), false); // a starter deck's play is for Recently played
+  return { name: $("name").value, deck: selectedDeck };
+};
 
 $("vsbot").onclick = openPractice;
 
@@ -396,10 +403,15 @@ async function loadAccount() {
   } catch {}
   account = accountView(config, me);
   myDecks = [];
+  prefs = readLocalPrefs();
   if (account.user) {
     try {
       const r = await fetch(`${server}/api/my/decks`, { credentials: "include" });
       if (r.ok) myDecks = await r.json();
+    } catch {}
+    try {
+      const r = await fetch(`${server}/api/my/deck-prefs`, { credentials: "include" });
+      if (r.ok) prefs = cleanPrefs(await r.json()); // the account's settings, not this browser's
     } catch {}
   }
   renderAccount();
@@ -506,11 +518,25 @@ function fillDecks(list) {
   renderShelf();
 }
 
-/** "Pick your deck": a box for each starter deck, then the player's own when signed in. The chosen one is lifted. */
+const readLocalPrefs = () => { try { return cleanPrefs(JSON.parse(load("cw.deckprefs"))); } catch { return emptyPrefs(); } };
+
+/** Keep the shelf's settings: on the account when signed in, else in this browser. `draw` is false when nothing on screen changes. */
+function setPrefs(next, draw = true) {
+  if (JSON.stringify(next) === JSON.stringify(prefs)) return;
+  prefs = next;
+  if (account.user) {
+    fetch(`${server}/api/my/deck-prefs`, { method: "PUT", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify(next) }).catch(() => {});
+  } else store("cw.deckprefs", JSON.stringify(next));
+  if (draw) renderShelf();
+}
+
+/** "Pick your deck": a box for each deck, the favorites in a row of their own first. The chosen one is lifted. */
 function renderShelf() {
   const boxes = shelf(decks, myDecks, cards);
-  selectedDeck = pickDeck(boxes, selectedDeck || load("cw.deck"));
-  const box = (b) => h("button", {
+  selectedDeck = pickDeck(boxes, selectedDeck || load("cw.deck")); // from all the decks: searching and filtering never change it
+  const { favorites, rest, hidden } = arrange(boxes, prefs, shelfView);
+  const starred = new Set(prefs.favorites);
+  const box = (b) => h("div", { class: "deckwrap" }, h("button", {
     type: "button", class: "deckbox", disabled: b.disabled, title: b.title || null,
     "aria-pressed": b.value === selectedDeck ? "true" : "false", style: `background:${boxColour(b.lands[0])}`,
     onclick: () => { selectedDeck = b.value; store("cw.deck", b.value); renderShelf(); },
@@ -519,10 +545,37 @@ function renderShelf() {
     h("div", { class: "dbody" },
       h("div", { class: "lands", "aria-hidden": "true" }, b.lands.map((l) => h("i", { style: `background:${diamondColour(l)}` }))),
       h("div", { class: "parch plate" }, h("b", {}, b.name), h("span", {}, b.sub)),
-      h("div", { class: "dfoot" }, h("span", {}, t("shelf.cards", { n: b.size })), b.value === selectedDeck && h("span", { class: "picked" }, t("shelf.selected")))));
-  $("shelf").replaceChildren(...[...boxes.starters, ...boxes.mine].map(box));
+      h("div", { class: "dfoot" }, h("span", {}, t("shelf.cards", { n: b.size })), b.value === selectedDeck && h("span", { class: "picked" }, t("shelf.selected"))))),
+    h("button", {
+      type: "button", class: `star${starred.has(b.value) ? " on" : ""}`, "aria-pressed": starred.has(b.value) ? "true" : "false",
+      "aria-label": t(starred.has(b.value) ? "shelf.unstar" : "shelf.star", { name: b.name }), title: t(starred.has(b.value) ? "shelf.unstar" : "shelf.star", { name: b.name }),
+      onclick: () => setPrefs(toggleFavorite(prefs, b.value)),
+    }, starred.has(b.value) ? "★" : "☆"));
+  const grid = (list) => h("div", { class: "shelfgrid" }, list.map(box));
+  const bar = $("shelfbar");
+  bar.hidden = !showControls(boxes, prefs, shelfView);
+  if (!bar.hidden) {
+    const focus = !!shelfSearch && document.activeElement === shelfSearch; // moving the box into the new bar takes its focus
+    const el = shelfBar({ boxes, prefs, view: shelfView, choices: filterChoices(boxes), count: favorites.length + rest.length, on: shelfEvents }, shelfSearch);
+    shelfSearch = el.querySelector('input[type="search"]');
+    bar.replaceChildren(el);
+    if (focus) shelfSearch.focus({ preventScroll: true });
+  }
+  const none = !favorites.length && !rest.length;
+  $("shelf").replaceChildren(...[
+    ...(favorites.length ? [h("h3", { class: "shelfhead" }, t("shelf.favorites")), grid(favorites), rest.length > 0 && h("h3", { class: "shelfhead" }, t("shelf.rest"))] : []),
+    ...(rest.length ? [grid(rest)] : []),
+    hidden > 0 && h("p", { class: "shelfnote" }, t("shelf.hidden_note", { n: hidden }), " ", h("button", { type: "button", class: "linkbtn", onclick: () => setPrefs({ ...prefs, hide_starters: false }) }, t("shelf.show_starters"))),
+    none && boxes.starters.length + boxes.mine.length > 0 && h("p", { class: "shelfnote", role: "status" }, t("shelf.empty"), " ", h("button", { type: "button", class: "linkbtn", onclick: shelfEvents.onClear }, t("shelf.clear")))].filter(Boolean));
   $("lobbyhint").textContent = !decks.length ? t("shelf.none") : account.show && !account.user ? t("shelf.sign_in") : "";
 }
+
+const shelfEvents = {
+  onView: (patch) => { shelfView = { ...shelfView, ...patch }; renderShelf(); },
+  onClear: () => { shelfView = noView(); renderShelf(); },
+  onSort: (sort) => setPrefs({ ...prefs, sort }),
+  onHideStarters: (hide) => setPrefs({ ...prefs, hide_starters: hide }),
+};
 
 /** The feedback and repository links in the footer, when the server turns them on (it does not by default). */
 function fillFeedback(answer) {

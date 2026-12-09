@@ -267,6 +267,7 @@ func (s *Server) create(sink Sink, user *store.User, m ClientMsg) (*Room, string
 	if err != nil {
 		return nil, "", err
 	}
+	s.markPlayed(user, m.Deck)
 	var botDeck decks.Info
 	var opponent bot.Bot
 	if m.VsBot {

@@ -36,6 +36,8 @@ Plain HTTP endpoints:
 | `POST /api/my/decks` | save a deck: `{"name","hero","cards":[ids, one per copy]}` as `application/json`; 201 with the deck |
 | `PUT /api/my/decks/{id}` | replace one of your decks; 404 if it is not yours |
 | `DELETE /api/my/decks/{id}` | delete one of your decks; 204 |
+| `GET /api/my/deck-prefs` | what the home screen's deck shelf remembers for you (see Deck shelf settings below); 401 when not signed in |
+| `PUT /api/my/deck-prefs` | replace them; 200 with what was kept |
 | `GET /healthz` | `ok` |
 | `GET /` | the debug client |
 
@@ -414,7 +416,7 @@ at start, and nothing is kept without it), `-auth none|oauth` and `-public-url` 
 
 ### Saved decks
 
-A saved deck is `{id, name, hero, cards, landscapes, landscapes_chosen, created, updated, playable, problems}`.
+A saved deck is `{id, name, hero, cards, landscapes, landscapes_chosen, created, updated, last_played, playable, problems}`. `last_played` is when a game last started with it (as the player's own deck, when creating or joining a room), or `null`; saving the deck leaves it. It is the player's own: it is never used in the shared statistics.
 `cards` has one id per copy, the way the game takes a deck. `landscapes` are the four Landscapes it is played
 with, one for each Lane in order (`[]` when the cards do not say), and `landscapes_chosen` says whether the
 player picked them. To choose, send `landscapes` with exactly four of `cornfield`, `blue_plains`,
@@ -427,6 +429,15 @@ client warns about it. Saving accepts work in progress: only a deck that makes n
 what stops it (no Hero, fewer than 40 cards, Landscapes the cards cannot decide and the player has not chosen, rules not implemented yet). A name
 is trimmed to 40 characters (a blank one stays blank: the client says "Untitled deck" in the player's language); a player may keep 50 decks (`409` past that). A request that changes something
 must carry `application/json` and, if it has an `Origin`, be from this site or an allowed web client.
+
+### Deck shelf settings
+
+`GET`/`PUT /api/my/deck-prefs` carry `{"favorites": [...], "hide_starters": false, "sort": "", "played": {...}}`, what the home screen's deck shelf
+remembers for a signed-in player (a guest's are kept in the browser's local storage, in the same shape, and are shared with nobody).
+`favorites` names decks as the shelf does: `"my:<id>"` for a saved deck, `"<Set> <Name>"` (the words that ask for it) for a starter; a name whose deck is gone is simply not shown.
+`sort` is `""` (the default: most recently played first once there are more than 8 saved decks, else the game's order), `game`, `recent`, `name` or `edited`.
+`played` is when a starter deck was last played (Unix seconds); a saved deck's time is `last_played` on the deck. `PUT` replaces all of it, drops repeated favorites and refuses (`422`)
+an unknown sort, an empty or over-long name, more than 100 favorites or 50 played decks, and (`400`) a field it does not know. A guest's request is `401`.
 
 ### Signing in
 

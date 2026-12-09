@@ -213,15 +213,15 @@ func (s *SQLite) SaveDeck(ctx context.Context, d Deck) (Deck, error) {
 	return s.Deck(ctx, d.Owner, d.ID)
 }
 
-const deckSelect = `SELECT id, owner, name, hero, cards, landscapes, created, updated FROM decks`
+const deckSelect = `SELECT id, owner, name, hero, cards, landscapes, created, updated, last_played FROM decks`
 
 type scanner interface{ Scan(...any) error }
 
 func scanDeck(row scanner) (Deck, error) {
 	var d Deck
 	var cards, lands string
-	var created, updated int64
-	if err := row.Scan(&d.ID, &d.Owner, &d.Name, &d.Hero, &cards, &lands, &created, &updated); err != nil {
+	var created, updated, played int64
+	if err := row.Scan(&d.ID, &d.Owner, &d.Name, &d.Hero, &cards, &lands, &created, &updated, &played); err != nil {
 		return Deck{}, err
 	}
 	if err := json.Unmarshal([]byte(cards), &d.Cards); err != nil {
@@ -231,6 +231,9 @@ func scanDeck(row scanner) (Deck, error) {
 		return Deck{}, fmt.Errorf("store: deck %s: %w", d.ID, err)
 	}
 	d.Created, d.Updated = time.Unix(created, 0), time.Unix(updated, 0)
+	if played > 0 {
+		d.LastPlayed = time.Unix(played, 0)
+	}
 	return d, nil
 }
 
@@ -257,6 +260,42 @@ func (s *SQLite) Decks(ctx context.Context, owner string) ([]Deck, error) {
 		out = append(out, d)
 	}
 	return out, rows.Err()
+}
+
+func (s *SQLite) MarkDeckPlayed(ctx context.Context, owner, id string, at time.Time) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE decks SET last_played = ? WHERE id = ? AND owner = ?`, at.Unix(), id, owner)
+	return affected(res, err)
+}
+
+func (s *SQLite) DeckPrefs(ctx context.Context, owner string) (DeckPrefs, error) {
+	p := DeckPrefs{Favorites: []string{}, Played: map[string]int64{}}
+	var data string
+	err := s.db.QueryRowContext(ctx, `SELECT data FROM deck_prefs WHERE user_id = ?`, owner).Scan(&data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return p, nil
+	}
+	if err != nil {
+		return p, err
+	}
+	if err := json.Unmarshal([]byte(data), &p); err != nil {
+		return DeckPrefs{Favorites: []string{}, Played: map[string]int64{}}, fmt.Errorf("store: deck prefs of %s: %w", owner, err)
+	}
+	if p.Favorites == nil {
+		p.Favorites = []string{}
+	}
+	if p.Played == nil {
+		p.Played = map[string]int64{}
+	}
+	return p, nil
+}
+
+func (s *SQLite) SetDeckPrefs(ctx context.Context, owner string, p DeckPrefs) error {
+	data, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO deck_prefs (user_id, data) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data`, owner, string(data))
+	return err
 }
 
 func (s *SQLite) DeleteDeck(ctx context.Context, owner, id string) error {

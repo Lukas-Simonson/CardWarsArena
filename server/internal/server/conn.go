@@ -217,6 +217,7 @@ func (c *client) dispatch(m ClientMsg) {
 			c.fail(err)
 			return
 		}
+		s.markPlayed(c.user, m.Deck)
 		c.setMembership(room, token)
 	case MsgCreateSandbox:
 		if r, _ := c.membership(); r != nil {

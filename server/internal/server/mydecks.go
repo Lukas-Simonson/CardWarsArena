@@ -36,6 +36,7 @@ type savedDeck struct {
 	Chosen     bool               `json:"landscapes_chosen"`
 	Created    time.Time          `json:"created"`
 	Updated    time.Time          `json:"updated"`
+	LastPlayed *time.Time         `json:"last_played"` // when a game last started with it; null for never. Private to the owner
 	Playable   bool               `json:"playable"`
 	Problems   []*problem.Problem `json:"problems"` // what stops it being played: a code and params for a client to word, and English text
 }
@@ -55,6 +56,108 @@ func (s *Server) mountMyDecks(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/my/decks", s.signedIn(s.createMyDeck))
 	mux.HandleFunc("PUT /api/my/decks/{id}", s.signedIn(s.updateMyDeck))
 	mux.HandleFunc("DELETE /api/my/decks/{id}", s.signedIn(s.deleteMyDeck))
+	mux.HandleFunc("GET /api/my/deck-prefs", s.signedIn(s.getDeckPrefs))
+	mux.HandleFunc("PUT /api/my/deck-prefs", s.signedIn(s.putDeckPrefs))
+}
+
+// Limits on what the shelf may remember, so a client cannot fill the table.
+const (
+	maxFavorites = 100
+	maxPlayed    = 50
+	maxPrefKey   = 200
+)
+
+// deckSorts are the orders the shelf offers; the empty one is the default.
+var deckSorts = map[string]bool{"": true, "game": true, "recent": true, "name": true, "edited": true}
+
+type deckPrefs struct {
+	Favorites    []string         `json:"favorites"`
+	HideStarters bool             `json:"hide_starters"`
+	Sort         string           `json:"sort"`
+	Played       map[string]int64 `json:"played"`
+}
+
+func (s *Server) getDeckPrefs(w http.ResponseWriter, r *http.Request, u store.User) {
+	ctx, cancel := storeCtx(r)
+	defer cancel()
+	p, err := s.cfg.Store.DeckPrefs(ctx, u.ID)
+	if err != nil {
+		s.storeFailed(w, err)
+		return
+	}
+	writeJSON(w, deckPrefs(p))
+}
+
+func (s *Server) putDeckPrefs(w http.ResponseWriter, r *http.Request, u store.User) {
+	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
+		writeError(w, http.StatusUnsupportedMediaType, "json_required", "send the settings as application/json")
+		return
+	}
+	var p deckPrefs
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxDeckBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&p); err != nil {
+		writeError(w, http.StatusBadRequest, "not_settings", "not shelf settings: "+err.Error(), "detail", err.Error())
+		return
+	}
+	clean, err := cleanDeckPrefs(p)
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, "bad_settings", err.Error())
+		return
+	}
+	ctx, cancel := storeCtx(r)
+	defer cancel()
+	if err := s.cfg.Store.SetDeckPrefs(ctx, u.ID, store.DeckPrefs(clean)); err != nil {
+		s.storeFailed(w, err)
+		return
+	}
+	writeJSON(w, clean)
+}
+
+// cleanDeckPrefs checks the shelf settings and tidies them: favorites without repeats, in order.
+func cleanDeckPrefs(p deckPrefs) (deckPrefs, error) {
+	if !deckSorts[p.Sort] {
+		return p, errors.New("unknown sort order")
+	}
+	seen := map[string]bool{}
+	fav := []string{}
+	for _, f := range p.Favorites {
+		if f == "" || len(f) > maxPrefKey {
+			return p, errors.New("a favorite is empty or too long")
+		}
+		if !seen[f] {
+			seen[f] = true
+			fav = append(fav, f)
+		}
+	}
+	if len(fav) > maxFavorites {
+		return p, errors.New("too many favorites")
+	}
+	if len(p.Played) > maxPlayed {
+		return p, errors.New("too many played decks")
+	}
+	played := map[string]int64{}
+	for k, v := range p.Played {
+		if k == "" || len(k) > maxPrefKey || v < 0 {
+			return p, errors.New("a played deck is not valid")
+		}
+		played[k] = v
+	}
+	return deckPrefs{Favorites: fav, HideStarters: p.HideStarters, Sort: p.Sort, Played: played}, nil
+}
+
+// markPlayed notes that a game started with the player's saved deck (query is "my:<id>"); it is for the player's own
+// "recently played" order. A starter deck is noted by the client in the shelf settings. A failure is logged and does not stop the game.
+func (s *Server) markPlayed(user *store.User, query string) {
+	id, own := strings.CutPrefix(query, savedPrefix)
+	if !own || user == nil || s.cfg.Store == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
+	defer cancel()
+	if err := s.cfg.Store.MarkDeckPlayed(ctx, user.ID, id, time.Now()); err != nil && !errors.Is(err, store.ErrNotFound) {
+		s.log.Error("deck store", "err", err)
+	}
 }
 
 // writeError replies with a failure: error is the English text, code says what went wrong (and params the values a
@@ -165,8 +268,12 @@ func (s *Server) savedView(d store.Deck, owner string) savedDeck {
 	if info.LandOK {
 		lands = info.Landscapes[:]
 	}
+	var played *time.Time
+	if !d.LastPlayed.IsZero() {
+		played = &d.LastPlayed
+	}
 	return savedDeck{ID: d.ID, Name: d.Name, Hero: d.Hero, Cards: d.Cards, Landscapes: lands, Chosen: info.Chosen,
-		Created: d.Created, Updated: d.Updated, Playable: len(problems) == 0, Problems: problems}
+		Created: d.Created, Updated: d.Updated, LastPlayed: played, Playable: len(problems) == 0, Problems: problems}
 }
 
 func storeCtx(r *http.Request) (context.Context, context.CancelFunc) {

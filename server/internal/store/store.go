@@ -42,6 +42,16 @@ type Deck struct {
 	Landscapes []string
 	Created    time.Time
 	Updated    time.Time
+	LastPlayed time.Time // when a game last started with it; the zero time for never
+}
+
+// DeckPrefs is what a player's deck shelf remembers. Favorites and Played name decks as the client does ("my:<id>"
+// for a saved deck, "<Set> <Name>" for a starter); the store keeps what it is given and does not check it.
+type DeckPrefs struct {
+	Favorites    []string         `json:"favorites"`
+	HideStarters bool             `json:"hide_starters"`
+	Sort         string           `json:"sort"`   // the chosen order; empty for the default
+	Played       map[string]int64 `json:"played"` // Unix seconds a starter deck was last played (saved decks have Deck.LastPlayed)
 }
 
 // Store is the server's persistent state.
@@ -68,6 +78,11 @@ type Store interface {
 	// Decks lists an owner's decks, newest change first.
 	Decks(ctx context.Context, owner string) ([]Deck, error)
 	DeleteDeck(ctx context.Context, owner, id string) error
+	// MarkDeckPlayed records that a game started with the owner's deck at the given time (ErrNotFound if it is not theirs).
+	MarkDeckPlayed(ctx context.Context, owner, id string, at time.Time) error
+	// DeckPrefs returns an owner's shelf settings, the empty ones when they have set none; SetDeckPrefs replaces them.
+	DeckPrefs(ctx context.Context, owner string) (DeckPrefs, error)
+	SetDeckPrefs(ctx context.Context, owner string, p DeckPrefs) error
 
 	Close() error
 }
