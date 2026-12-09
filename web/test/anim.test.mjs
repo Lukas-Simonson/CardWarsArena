@@ -244,3 +244,30 @@ test("the opponent's spell stays on show longer than your own", () => {
   // a spell and then the turn changing waits for the spell too
   assert.ok(paceFor([...theirs, { kind: "turn_start", player: 0 }], cards, 0) >= CAST_THEIRS_MS - 150 + BANNER_MS);
 });
+
+test("the numbers burning changes are held until its animation, then change (#125)", async (t) => {
+  const { holdNumbers } = await import("../js/anim.js");
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const node = (n) => ({ textContent: String(n) });
+  const def = { lastChild: node(1) }, hp = { lastChild: node(20) }, other = { lastChild: node(3) };
+  const root = { querySelector: (sel) => ({
+    '.tile[data-seat="1"][data-lane="2"] .tstat.def': def,
+    '.shield[data-seat="0"] span': hp,
+    '.tile[data-seat="0"][data-lane="0"] .tstat.def': other,
+  })[sel] ?? null };
+  holdNumbers(root, [
+    { t: "hit", seat: 1, lane: 2, amount: 1, delay: 3000, late: true },
+    { t: "hit", seat: 1, lane: 2, amount: 2, delay: 3000, late: true }, // two hits on one Creature
+    { t: "hp", seat: 0, amount: 2, delay: 3000, late: true },
+    { t: "hit", seat: 0, lane: 0, amount: 1, delay: 0 },                // not the start of a turn: left alone
+    { t: "hit", seat: 1, lane: 5, amount: 1, delay: 3000, late: true }, // the Creature died: nothing on screen
+  ]);
+  assert.equal(def.lastChild.textContent, "4", "DEF shows what it was before the burning");
+  assert.equal(hp.lastChild.textContent, "22");
+  assert.equal(other.lastChild.textContent, "3");
+  t.mock.timers.tick(3100);
+  assert.equal(def.lastChild.textContent, "4", "not yet: the animation has not started");
+  t.mock.timers.tick(100);
+  assert.equal(def.lastChild.textContent, "1");
+  assert.equal(hp.lastChild.textContent, "20");
+});

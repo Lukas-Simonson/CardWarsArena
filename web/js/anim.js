@@ -332,8 +332,43 @@ function staticNumbers(root, fx) {
   }
 }
 
+/**
+ * The numbers at the start of a new turn (a Creature's DEF left, a player's HP) arrive already changed by burning, but
+ * the burning is shown after the banner. Show the numbers as they were until then, and change them as it plays (HIT_AT
+ * after its start, as the number floats up). `net` is how much the effects take off: a Creature's DEF or a player's HP is
+ * shown that much higher until then.
+ */
+const NUMBER_AT = 150;
+export function holdNumbers(root, fx) {
+  const change = new Map(); // element -> { net, at }
+  const note = (el, net, at) => {
+    if (!el || !net) return;
+    const c = change.get(el) ?? { net: 0, at: Infinity };
+    c.net += net; c.at = Math.min(c.at, at);
+    change.set(el, c);
+  };
+  for (const f of fx) {
+    if (!f.late || !f.amount) continue;
+    const at = (f.delay ?? 0) + NUMBER_AT;
+    switch (f.t) {
+      case "hit": note(root.querySelector(`.tile[data-seat="${f.seat}"][data-lane="${f.lane}"] .tstat.def`), f.amount, at); break;
+      case "heal": note(root.querySelector(`.tile[data-seat="${f.seat}"][data-lane="${f.lane}"] .tstat.def`), -f.amount, at); break;
+      case "hp": note(root.querySelector(`.shield[data-seat="${f.seat}"] span`), f.amount, at); break;
+      case "hpgain": note(root.querySelector(`.shield[data-seat="${f.seat}"] span`), -f.amount, at); break;
+    }
+  }
+  for (const [el, { net, at }] of change) {
+    const node = el.lastChild; // the number: DEF has a label before it, the shield's span is only the number
+    const final = parseInt(node?.textContent, 10);
+    if (!Number.isFinite(final)) continue;
+    node.textContent = String(final + net);
+    setTimeout(() => { node.textContent = String(final); }, at);
+  }
+}
+
 /** Play the effects on the freshly rendered scene in `root`. */
 export function applyEffects(root, fx, ctx) {
+  holdNumbers(root, fx);
   showCasts(fx.filter((f) => f.t === "cast"), ctx, root.querySelector(".felt"));
   if (reduced()) staticNumbers(root, fx);
   if (!fx.length || reduced()) return;
