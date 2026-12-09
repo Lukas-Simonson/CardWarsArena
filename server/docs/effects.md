@@ -442,7 +442,12 @@ not counted as played this turn, and Valiant Armourdillo's rule needs a card pla
   if it was not burning. `foe_burning_leaves` fires on a Creature or Building when a burning Creature of its controller's
   opponent leaves play (Scorchcrawler, Cozy Kiln). `attacks` may have a target slot, and the Fight waits for the answer.
   A trigger's `if` is honoured (Hotshot and Ignisbeak ask or act only when the opposing Creature is burning, Cond
-  `lane_foe_burning`), and `once` limits a trigger to the first time while its card is in play (Kangaroo Cat) and a Hero's
+  `lane_foe_burning`), and for an `enter_play` trigger that has targets it is judged **before** the player is asked, on the
+  board as it will be once the card is placed: if it does not hold the card plays with nothing to choose. Cond `count` (`{"of":
+  "burn_tokens", "scope": "any", "min": 1}`: any Count, with `min` and `max`) is for a trigger whose amount would be 0, so the
+  prompt would be pointless (Fire Dog). Only triggers need it: a spell or an ability is chosen by the player, who is asked
+  about its target as they use it (the audit of #105 found no other trigger with a target and an amount that can be 0;
+  Scorchcrawler's amount is the tokens of a Creature that was burning, so at least 1), and `once` limits a trigger to the first time while its card is in play (Kangaroo Cat) and a Hero's
   activated ability to once a game (Flame Princess). `once_per_turn` works for Creatures and Buildings too.
 - **Op conditions** `if_not_burning` and `if_lethal` (the Creature in the slot is not burning, or is destroyed by the damage
   it has: Broils Coils) join `if_damaged`. A `draw` with `reveal` shows the card to both players.

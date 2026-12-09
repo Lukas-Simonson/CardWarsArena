@@ -123,10 +123,11 @@ func (g *Game) laneActions(p PlayerID, in Instance, lane int) []Action {
 	if e != nil && len(e.Targets) > 0 {
 		plain := Action{Kind: ActPlayCard, Card: in.UID, Lane: lane}
 		if _, _, err := g.checkPlayable(p, plain); err == nil {
-			h := g.Clone()
-			h.place(p, in, lane)
-			if combos := h.targetCombos(e.Targets, h.placedCtx(p, lane), maxTargetCombos); len(combos) > 0 {
-				triggerChoices = combos // otherwise nothing to target: the trigger does nothing
+			// a trigger that would not fire (its `if` fails: Fire Dog with no burn tokens) asks nothing
+			if h, asks := g.enterTriggerAsks(p, in, lane, e); asks {
+				if combos := h.targetCombos(e.Targets, h.placedCtx(p, lane), maxTargetCombos); len(combos) > 0 {
+					triggerChoices = combos // otherwise nothing to target: the trigger does nothing
+				}
 			}
 		}
 	}

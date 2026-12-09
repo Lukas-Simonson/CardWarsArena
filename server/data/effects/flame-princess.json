@@ -12,7 +12,7 @@
      "do": [{"do": "burn", "who": "opponent"}]}
   ],
   "fire-dog": [
-    {"kind": "trigger", "on": "enter_play",
+    {"kind": "trigger", "on": "enter_play", "if": {"count": {"of": "burn_tokens", "scope": "any", "min": 1}},
      "targets": [{"what": "creature", "optional": true, "label": "Deal damage to", "skip_label": "Don't deal damage"}],
      "do": [{"do": "damage_creature", "slot": 0, "amount": {"n": 1, "per": {"of": "burn_tokens", "scope": "any"}}}]}
   ],

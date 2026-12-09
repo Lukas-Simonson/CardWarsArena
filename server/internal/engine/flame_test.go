@@ -411,3 +411,68 @@ func TestBurnDamageAtTheStartOfATurnSaysItIsBurning(t *testing.T) {
 		}
 	}
 }
+
+// firePlays are the legal plays of Fire Dog into Lane 3, with what they target (#105).
+func firePlays(g *Game) []Action {
+	uid := g.give(0, "fire-dog")
+	var out []Action
+	for _, a := range g.LegalActions(0) {
+		if a.Kind == ActPlayCard && a.Card == uid && a.Lane == 3 {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func TestFireDogAsksNothingWhenNoCreatureIsBurning(t *testing.T) {
+	g := flameGame(t)
+	g.put(1, 0, "wall-of-ears")
+	g.put(0, 1, "wall-of-ears")
+	g.State.Players[1].Burn = 2 // burning players do not count: the damage is for the tokens on Creatures
+	plays := firePlays(g)
+	if len(plays) != 1 || len(plays[0].Targets) != 0 {
+		t.Fatalf("plays %+v, want the one play, with nothing to choose", plays)
+	}
+	g.must(t, 0, plays[0])
+	if g.State.Players[1].Lanes[0].Creature.Damage != 0 || g.State.Players[0].Lanes[1].Creature.Damage != 0 {
+		t.Error("Fire Dog hurt a Creature with no burn tokens in play")
+	}
+	// a target given anyway is refused: nothing is to be targeted
+	g2 := flameGame(t)
+	g2.put(1, 0, "wall-of-ears")
+	if err := g2.Validate(0, Action{Kind: ActPlayCard, Card: g2.give(0, "fire-dog"), Lane: 3, Targets: [][]TargetRef{{creatureRef(1, 0)}}}); err == nil {
+		t.Error("a target for a Fire Dog that does nothing was accepted")
+	}
+}
+
+func TestFireDogStillAsksWhenCreaturesBurnOnOneSideOrBoth(t *testing.T) {
+	for name, burn := range map[string][][2]int{"theirs": {{1, 0}}, "mine": {{0, 1}}, "both": {{1, 0}, {0, 1}}} {
+		t.Run(name, func(t *testing.T) {
+			g := flameGame(t)
+			g.put(1, 0, "wall-of-ears")
+			g.put(0, 1, "wall-of-ears")
+			for _, b := range burn {
+				g.burnCreature(pos{PlayerID(b[0]), b[1]}, 0, 1)
+			}
+			g.State.Players[0].Lanes[1].Creature.Damage, g.State.Players[1].Lanes[0].Creature.Damage = 0, 0
+			plays := firePlays(g)
+			if len(plays) == 0 {
+				t.Fatal("no plays")
+			}
+			for _, a := range plays {
+				if len(a.Targets) == 0 {
+					t.Fatalf("a play with no target %+v", a)
+				}
+			}
+			var decline *Action
+			for i := range plays {
+				if len(plays[i].Targets[0]) == 0 {
+					decline = &plays[i] // "Don't deal damage"
+				}
+			}
+			if decline == nil {
+				t.Error("the choice cannot be declined")
+			}
+		})
+	}
+}

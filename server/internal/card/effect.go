@@ -232,6 +232,12 @@ func (r Range) Has(n int) bool {
 	return (r.Min == nil || n >= *r.Min) && (r.Max == nil || n <= *r.Max)
 }
 
+// CountCond is a Count with the range it must be in (`{"of": "burn_tokens", "scope": "any", "min": 1}`).
+type CountCond struct {
+	Count
+	Range
+}
+
 // Cond is an extra requirement. All fields that are set must hold.
 type Cond struct {
 	OpposingCreatureInLane *bool          `json:"opposing_creature_in_lane,omitempty"`
@@ -273,6 +279,9 @@ type Cond struct {
 	// just burned (VictimSide is "you" or "opponent", from the card's controller's point of view).
 	VictimBurning *bool  `json:"victim_burning,omitempty"`
 	VictimSide    string `json:"victim_side,omitempty"`
+	// Count: a count (any `of` the Count form, from the card's point of view) is in this range. For a trigger that asks
+	// for a target and would do nothing when the count is 0: Fire Dog "min": 1 on burn_tokens.
+	Count *CountCond `json:"count,omitempty"`
 	// LaneFoeBurning: the opposing Creature in the card's Lane is burning (Flameingo Ignisbeak).
 	LaneFoeBurning *bool `json:"lane_foe_burning,omitempty"`
 }

@@ -447,6 +447,9 @@ func (g *Game) cond(c card.Cond, s source) bool {
 	default:
 		return false
 	}
+	if c.Count != nil && !c.Count.Has(g.count(c.Count.Count, s)) {
+		return false
+	}
 	if c.LaneFoeBurning != nil && s.Lane >= 0 {
 		foe := st.Players[s.P.Opp()].Lanes[s.Lane].Creature
 		if (foe != nil && foe.Burn > 0) != *c.LaneFoeBurning {
