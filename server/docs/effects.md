@@ -478,3 +478,15 @@ With Burly Lumberjack a Lane holds a main Building and a list of extra ones (`La
 own Building as a ref with no `card`, and each extra one with its `card` (its uid), because they can share a name and the Lane alone does not say which. The ops that
 act on a chosen Building (`move_building`, `destroy_building`) take exactly that one (`Lane.takeBuildingRef`); when the Lane's own Building leaves, the first extra one
 takes its place, and when an extra one leaves the rest stay where they are. Lumbercaddy, Archer Danica, Archer Dan, Volcano and Reclaim Landscape all work this way.
+
+## What a card costs to play
+
+A card costs Actions and needs face-up Landscapes of its type: both are its cost, lowered by `cost_mod` effects (Cardboard Mansion, Lost Golem; `actions_only` lowers only
+the Actions), by the discount the next Creature gets (`discount_next_creature`: Unempty Coffin, Adored Cobnoblin; it lowers both too), and by Whump. Two things hold however
+low it goes (RULES.md, "Cost 0 Cards", `canAfford`):
+
+- **A card with a Landscape type needs at least one face-up Landscape of that type**, even when it costs 0 or is reduced to 0 (Fire Dog, Hot Shot, a Lost Golem reduced to 0).
+  A face-down Landscape has no type.
+- **A Rainbow card needs no particular Landscape**, so a Rainbow card at cost 0 can be played with every Landscape face down.
+
+Fern's free Creature (`FreeCost`) and Pyramidia (`ReplaceDiscount`, "pay 1 less action") lower only the Actions.

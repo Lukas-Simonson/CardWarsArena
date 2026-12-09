@@ -295,7 +295,7 @@ And with that, you're ready for battle! You can play with your new deck against 
 - **Tired Wombat:** If there are no empty Landscapes, it remains where it is
 - **Tornado Wall of Fire:** Note that the +3 ATK bonus applies while attacking or defending in place of the Pied Piper.
 - **Travelin’ Skeleton:** Both of your Creatures swap at the same time.
-- **Unempty Coffin:** A Creature’s cost cannot be reduced below 0.
+- **Unempty Coffin:** A Creature’s cost cannot be reduced below 0. It lowers the Landscapes the Creature needs as well as the Actions (so a Cornfield Creature of cost 2 played after it needs only 1 Cornfield), but never below the one Landscape of its type that any card with a Landscape type needs (see Cost 0 Cards). Adored Cobnoblin, which also reduces the next Creature's cost, works the same way.
 - **Vampire Lord:** If it has 1 DEF remaining and it takes 1 damage and deals 1 damage during a Fight, it lives that round.
 - **Wall of Sand:** Remember that Rainbow Creatures do not count as Cornfield, Useless Swamp, SandyLands, or Blue Plains Creatures.
 - **Woad Talisman:** Remember that Rainbow Creatures do not count as Cornfield, Useless Swamp, SandyLands, or Blue Plains Creatures.

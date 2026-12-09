@@ -40,7 +40,9 @@ func (g *Game) faceUp(p PlayerID, ls card.Landscape) int {
 
 // costFor is what playing c costs p right now: the Actions to pay and the
 // face-up Landscapes of its type needed. Normally both are the printed cost;
-// cost mods on the card and a pending Creature discount lower them.
+// cost mods on the card and a pending Creature discount lower them. (A card
+// with a Landscape type needs at least one of them however low the cost goes:
+// see canAfford.)
 func (g *Game) costFor(p PlayerID, c *card.Card, lane int) (actions, lands int) {
 	if c.Cost == nil {
 		return 0, 0
@@ -59,6 +61,7 @@ func (g *Game) costFor(p PlayerID, c *card.Card, lane int) (actions, lands int) 
 	}
 	if c.Type == card.Creature && p == g.State.Active {
 		actions -= g.State.CreatureDiscount
+		lands -= g.State.CreatureDiscount // "reduce the cost" (Unempty Coffin, Adored Cobnoblin) lowers the Landscapes needed too
 		if lane >= 0 && lane < NumLanes && g.State.Players[p].Lanes[lane].Creature != nil {
 			actions -= g.State.Players[p].Lanes[lane].ReplaceDiscount
 		}
@@ -83,8 +86,10 @@ func (g *Game) costFor(p PlayerID, c *card.Card, lane int) (actions, lands int) 
 
 // canAfford checks the Action cost and the Landscape requirement. The cost is
 // both the number of Actions paid and the number of face-up Landscapes of the
-// card's type required. Rainbow and 0-cost cards need no Landscape, and 0-cost
-// cards need no Actions, so they remain playable after Actions are spent.
+// card's type required, but a card with a Landscape type needs at least one of
+// them even when it costs 0 or is reduced to 0 (RULES.md, "Cost 0 Cards").
+// Rainbow cards need no particular Landscape. 0-cost cards need no Actions, so
+// they remain playable after Actions are spent.
 func (g *Game) canAfford(p PlayerID, in Instance, c *card.Card, lane int) error {
 	if c.Cost == nil {
 		return ErrNotPlayable
@@ -93,7 +98,7 @@ func (g *Game) canAfford(p PlayerID, in Instance, c *card.Card, lane int) error 
 	if g.State.ActionsLeft < actions {
 		return ErrNoActions
 	}
-	if lands > 0 && !g.rainbowCard(in) && g.landscapeCount(p, c.Landscape) < lands {
+	if c.Landscape != "" && c.Landscape != card.Rainbow && !g.rainbowCard(in) && g.landscapeCount(p, c.Landscape) < max(lands, 1) {
 		return ErrLandscapes
 	}
 	return nil

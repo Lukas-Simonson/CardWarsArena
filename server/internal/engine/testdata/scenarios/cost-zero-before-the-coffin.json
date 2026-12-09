@@ -1,0 +1,130 @@
+{
+  "name": "Before Unempty Coffin only the Coffin can be played: the others need a Landscape of their type",
+  "note": "#126 (RULES.md, \"Cost 0 Cards\"): a card with a Landscape type needs at least one face-up Landscape of it, even at cost 0 or reduced to 0; Rainbow cards need none.",
+  "scenario": {
+    "version": 1,
+    "seed": 126,
+    "actions": 3,
+    "turn": {
+      "number": 3,
+      "entered": [
+        [
+          1,
+          1,
+          1,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "played": [
+        {
+          "card": "pony"
+        },
+        {
+          "card": "pony"
+        },
+        {
+          "card": "pony"
+        }
+      ],
+      "drawn": [
+        1,
+        0
+      ]
+    },
+    "players": [
+      {
+        "hero": "bmo",
+        "deck_list": [
+          {
+            "card": "unempty-coffin"
+          },
+          {
+            "card": "earth-mover"
+          },
+          {
+            "card": "lost-golem"
+          },
+          {
+            "card": "fire-dog"
+          },
+          {
+            "card": "pony",
+            "count": 3
+          }
+        ],
+        "hand": [
+          "unempty-coffin",
+          "earth-mover",
+          "lost-golem",
+          "fire-dog"
+        ],
+        "lanes": [
+          {
+            "landscape": "cornfield",
+            "creature": {
+              "card": "pony"
+            }
+          },
+          {
+            "landscape": "useless_swamp",
+            "creature": {
+              "card": "pony"
+            }
+          },
+          {
+            "landscape": "cornfield",
+            "face_down": true,
+            "creature": {
+              "card": "pony"
+            }
+          },
+          {
+            "landscape": "sandy_lands",
+            "face_down": true
+          }
+        ]
+      },
+      {
+        "hero": "finn",
+        "deck_list": [
+          {
+            "card": "wall-of-ears",
+            "count": 3
+          }
+        ],
+        "hand": [
+          "wall-of-ears"
+        ],
+        "lanes": [
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          }
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "players": [
+      {
+        "playable": [
+          "unempty-coffin"
+        ]
+      }
+    ]
+  }
+}

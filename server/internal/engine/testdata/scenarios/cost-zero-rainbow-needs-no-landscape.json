@@ -1,0 +1,87 @@
+{
+  "name": "A Rainbow card costing 0 needs no Landscape, even with every Landscape face down",
+  "note": "#126: \"Rainbow 0-cost cards don't require you to have a specific Landscape type in play and can be played even if all of your Landscapes are face down.\"",
+  "scenario": {
+    "version": 1,
+    "seed": 126,
+    "actions": 3,
+    "turn": {
+      "number": 3
+    },
+    "players": [
+      {
+        "hero": "bmo",
+        "deck_list": [
+          {
+            "card": "pony",
+            "count": 3
+          },
+          {
+            "card": "unempty-coffin"
+          }
+        ],
+        "hand": [
+          "pony",
+          "unempty-coffin"
+        ],
+        "lanes": [
+          {
+            "landscape": "cornfield",
+            "face_down": true,
+            "creature": {
+              "card": "pony"
+            }
+          },
+          {
+            "landscape": "cornfield",
+            "face_down": true
+          },
+          {
+            "landscape": "cornfield",
+            "face_down": true
+          },
+          {
+            "landscape": "cornfield",
+            "face_down": true
+          }
+        ]
+      },
+      {
+        "hero": "finn",
+        "deck_list": [
+          {
+            "card": "wall-of-ears",
+            "count": 3
+          }
+        ],
+        "hand": [
+          "wall-of-ears"
+        ],
+        "lanes": [
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          },
+          {
+            "landscape": "cornfield"
+          }
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "players": [
+      {
+        "playable": [
+          "pony",
+          "unempty-coffin"
+        ]
+      }
+    ]
+  }
+}

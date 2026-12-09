@@ -68,7 +68,8 @@ type caseExpect struct {
 
 type caseSeatExpect struct {
 	HP        *int             `json:"hp,omitempty"`
-	Hand      *[]string        `json:"hand,omitempty"` // card ids, in any order
+	Hand      *[]string        `json:"hand,omitempty"`     // card ids, in any order
+	Playable  *[]string        `json:"playable,omitempty"` // the cards in the hand that have a legal play right now (card ids, in any order)
 	Discard   *[]string        `json:"discard,omitempty"`
 	DeckCount *int             `json:"deck_count,omitempty"`
 	Lanes     []caseLaneExpect `json:"lanes,omitempty"` // by lane; {} checks nothing of a lane
@@ -178,6 +179,21 @@ func (c *caseExpect) check(g *Game, cat card.Catalog) diffs {
 		pl, path := &st.Players[p], fmt.Sprintf("players[%d]", p)
 		d.num(path+".hp", pl.HP, se.HP)
 		d.ids(path+".hand", pl.Hand, se.Hand)
+		if se.Playable != nil {
+			legal := map[int]bool{}
+			for _, a := range g.LegalActions(PlayerID(p)) {
+				if a.Kind == ActPlayCard {
+					legal[a.Card] = true
+				}
+			}
+			var can []Instance
+			for _, in := range pl.Hand {
+				if legal[in.UID] {
+					can = append(can, in)
+				}
+			}
+			d.ids(path+".playable", can, se.Playable)
+		}
 		d.ids(path+".discard", pl.Discard, se.Discard)
 		d.num(path+".deck_count", len(pl.Deck), se.DeckCount)
 		for i, le := range se.Lanes {

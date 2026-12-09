@@ -1,6 +1,6 @@
 # A card reduced to cost 0 still needs one Landscape of its type
 
-**Issue:** [#126](https://github.com/Lukas-Simonson/CardWarsArena/issues/126).
+**Issue:** [#126](https://github.com/Lukas-Simonson/CardWarsArena/issues/126) (fixed).
 **Rule** (RULES.md, "Cost 0 Cards"): "Cards that cost 0 and cards that have their cost reduced to 0 by other effects that have a Landscape type still require you to control at least 1 Landscape of that type in order to play them." Rainbow cards need no particular Landscape.
 **Cards:** Unempty Coffin ("Reduce the cost of the next Creature you play this turn by 2 actions"), Earth Mover (Cornfield, cost 2), Lost Golem (Sandy Lands, cost 3, "costs 1 less for each other Creature you have played this turn"), Fire Dog (Lava Flats, cost 0). Cardboard Mansion works like Lost Golem.
 
@@ -24,13 +24,16 @@ Paste the scenario below on the `/scenario` page (see [server/docs/scenario.md](
 
 ## What to look for
 
-| Card | Before the Coffin | After the Coffin | Today's game |
-|---|---|---|---|
-| Earth Mover (Cornfield, cost 2) | needs 2 Cornfields: **not** playable | cost 0, needs **1** Cornfield: **playable** | not playable either time (the bug in the report) |
-| Lost Golem (Sandy Lands, cost 3 - 3 = 0) | needs **1** Sandy Lands: none face up: **not** playable | same | playable (needs no Landscape) |
-| Fire Dog (Lava Flats, cost 0) | needs **1** Lava Flats: none: **not** playable | same | playable |
+| Card | Before the Coffin | After the Coffin |
+|---|---|---|
+| Earth Mover (Cornfield, cost 2) | needs 2 Cornfields: **not** playable | cost 0, needs **1** Cornfield: **playable**, and costs no Actions |
+| Lost Golem (Sandy Lands, cost 3 - 3 = 0) | needs **1** Sandy Lands: none face up: **not** playable | same |
+| Fire Dog (Lava Flats, cost 0) | needs **1** Lava Flats: none: **not** playable | same |
 
-(The first column is what the rule asks for; the last is what the engine does today, measured when this was written. A face-down Landscape has no type, so the two face-down ones count for nothing.)
+Before the fix (#126) the game differed: Earth Mover stayed unplayable after the Coffin (the report), and Lost Golem and Fire Dog were playable with no Landscape of their type.
+A face-down Landscape has no type, so the two face-down ones count for nothing. To see them playable, change the scenario so a face-down Landscape is `sandy_lands` / `lava_flats` face **up**.
+
+The same position runs as automated cases in `server/internal/engine/testdata/scenarios/cost-zero-*.json`, which also check a Rainbow card at cost 0 can be played with every Landscape face down.
 
 ## The scenario
 
