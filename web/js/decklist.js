@@ -114,8 +114,6 @@ export const SORTS = ["game", "recent", "name", "edited"];
 /** The most starter decks whose play is remembered (the oldest go first). */
 export const MAX_PLAYED = 50;
 
-// The shelf is left as it was until it is useful: the controls come with a few decks of the player's own.
-export const OWN_DECKS_FOR_CONTROLS = 3;
 // With this many saved decks the order that helps most is the most recently played first.
 export const MANY_OWN_DECKS = 8;
 
@@ -183,9 +181,9 @@ export function arrange(boxes, prefs, view = noView()) {
   return { favorites, rest, hidden };
 }
 
-/** Whether the shelf has its search, filters and order: once the player has decks of their own, or has set something up. */
-export const showControls = (boxes, prefs, view) =>
-  boxes.mine.length >= OWN_DECKS_FOR_CONTROLS || prefs.favorites.length > 0 || prefs.hide_starters || isFiltering(view) || !!prefs.sort;
+/** How many filters are on besides the search words (the kind, Hero, Landscape, playable only, hidden starters): the badge on the Filters button. */
+export const activeFilters = (view, prefs) =>
+  [view.kind !== "all", !!view.hero, !!view.land, view.playable, prefs.hide_starters].filter(Boolean).length;
 
 /** The Heroes and Landscapes the decks on the shelf have, for the filters: [{value, name}] and [value]. */
 export function filterChoices(boxes) {

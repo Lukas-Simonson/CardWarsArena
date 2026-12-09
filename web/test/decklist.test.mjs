@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { shelf, pickDeck, inBoxOrder, landscapeTitle, boxColour, diamondColour, emptyPrefs, cleanPrefs, toggleFavorite, notePlayed, arrange, noView, isFiltering, showControls, sortOf, filterChoices, MAX_PLAYED } from "../js/decklist.js";
+import { shelf, pickDeck, inBoxOrder, landscapeTitle, boxColour, diamondColour, emptyPrefs, cleanPrefs, toggleFavorite, notePlayed, arrange, noView, isFiltering, activeFilters, sortOf, filterChoices, MAX_PLAYED } from "../js/decklist.js";
 
 const cards = {
   pup: { id: "pup", name: "Corn Pup", landscape: "cornfield" },
@@ -221,11 +221,10 @@ test("filtering and ordering never change which deck is selected", () => {
   assert.equal(before, "my:a");
 });
 
-test("the controls wait until they are useful", () => {
-  assert.equal(showControls(shelf(presets, [], cards), emptyPrefs(), noView()), false);
-  assert.equal(showControls(shelf(presets, many.slice(0, 2), cards), emptyPrefs(), noView()), false);
-  assert.equal(showControls(boxes(), emptyPrefs(), noView()), true);
-  assert.equal(showControls(shelf(presets, [], cards), toggleFavorite(emptyPrefs(), "x"), noView()), true, "so the stars can be seen to be kept");
+test("the Filters button counts what is on besides the search words", () => {
+  assert.equal(activeFilters(noView(), emptyPrefs()), 0);
+  assert.equal(activeFilters({ ...noView(), query: "pon" }, emptyPrefs()), 0, "the search box shows its own words");
+  assert.equal(activeFilters({ ...noView(), kind: "mine", hero: "finn", land: "cornfield", playable: true }, { ...emptyPrefs(), hide_starters: true }), 5);
 });
 
 test("settings from storage or the server are put right", () => {

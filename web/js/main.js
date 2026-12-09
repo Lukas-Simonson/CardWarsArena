@@ -12,10 +12,13 @@ import { plan, applyEffects, paceFor, stageMs, reduced, restOf, TURN_PAUSE_MS, b
 import { Pacer } from "./pacer.js";
 import { preloadArt } from "./preload.js";
 import { loginUrl, accountView, loginErrorText, withoutLoginError } from "./account.js";
-import { shelf, pickDeck, inBoxOrder, boxColour, diamondColour, RANDOM, botDeckFor, emptyPrefs, cleanPrefs, toggleFavorite, notePlayed, arrange, noView, showControls, filterChoices } from "./decklist.js";
+import { shelf, pickDeck, inBoxOrder, boxColour, diamondColour, RANDOM, botDeckFor, emptyPrefs, cleanPrefs, toggleFavorite, notePlayed, arrange, noView, filterChoices } from "./decklist.js";
 import { shelfBar } from "./shelfbar.js";
+
+// The star on a deck box's lid: a five-pointed outline that fills gold when the deck is a favorite.
+const STAR = '<path d="M12 2.8l2.7 6.1 6.6.6-5 4.4 1.5 6.5L12 17l-5.8 3.4 1.5-6.5-5-4.4 6.6-.6z" stroke-linejoin="round"/>';
 import { createBuilder } from "./builder.js";
-import { h } from "./dom.js";
+import { h, svg } from "./dom.js";
 import { APP_NAME } from "./brand.js";
 import { feedbackLinks } from "./feedback.js";
 import { gameLogText, logFileName } from "./gamelog.js";
@@ -69,6 +72,7 @@ let account = accountView(null, null);
 let myDecks = []; // the signed-in player's saved decks
 let prefs = emptyPrefs(); // what the deck shelf remembers: favorites, hidden starters, order (on the account when signed in, else in this browser)
 let shelfView = noView(); // the search and filters on the shelf: not remembered
+let shelfOpen = load("cw.shelfopen") === "1"; // the filters and sort order are folded away until asked for
 let shelfSearch = null; // the search box, kept between draws so typing is not interrupted
 let selectedDeck = ""; // the deck on the shelf that will be played
 // What the player is in the middle of: the card they clicked (source), the
@@ -550,17 +554,14 @@ function renderShelf() {
       type: "button", class: `star${starred.has(b.value) ? " on" : ""}`, "aria-pressed": starred.has(b.value) ? "true" : "false",
       "aria-label": t(starred.has(b.value) ? "shelf.unstar" : "shelf.star", { name: b.name }), title: t(starred.has(b.value) ? "shelf.unstar" : "shelf.star", { name: b.name }),
       onclick: () => setPrefs(toggleFavorite(prefs, b.value)),
-    }, starred.has(b.value) ? "★" : "☆"));
+    }, svg(STAR, { viewBox: "0 0 24 24" })));
   const grid = (list) => h("div", { class: "shelfgrid" }, list.map(box));
   const bar = $("shelfbar");
-  bar.hidden = !showControls(boxes, prefs, shelfView);
-  if (!bar.hidden) {
-    const focus = !!shelfSearch && document.activeElement === shelfSearch; // moving the box into the new bar takes its focus
-    const el = shelfBar({ boxes, prefs, view: shelfView, choices: filterChoices(boxes), count: favorites.length + rest.length, on: shelfEvents }, shelfSearch);
-    shelfSearch = el.querySelector('input[type="search"]');
-    bar.replaceChildren(el);
-    if (focus) shelfSearch.focus({ preventScroll: true });
-  }
+  const focus = !!shelfSearch && document.activeElement === shelfSearch; // moving the box into the new bar takes its focus
+  const el = shelfBar({ boxes, prefs, view: shelfView, choices: filterChoices(boxes), count: favorites.length + rest.length, open: shelfOpen, on: shelfEvents }, shelfSearch);
+  shelfSearch = el.querySelector('input[type="search"]');
+  bar.replaceChildren(el);
+  if (focus) shelfSearch.focus({ preventScroll: true });
   const none = !favorites.length && !rest.length;
   $("shelf").replaceChildren(...[
     ...(favorites.length ? [h("h3", { class: "shelfhead" }, t("shelf.favorites")), grid(favorites), rest.length > 0 && h("h3", { class: "shelfhead" }, t("shelf.rest"))] : []),
@@ -571,6 +572,7 @@ function renderShelf() {
 }
 
 const shelfEvents = {
+  onToggle: (open) => { shelfOpen = open; store("cw.shelfopen", open ? "1" : null); renderShelf(); document.querySelector(".filtertoggle")?.focus({ preventScroll: true }); },
   onView: (patch) => { shelfView = { ...shelfView, ...patch }; renderShelf(); },
   onClear: () => { shelfView = noView(); renderShelf(); },
   onSort: (sort) => setPrefs({ ...prefs, sort }),

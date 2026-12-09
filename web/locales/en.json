@@ -518,6 +518,8 @@
  "shelf.count": "{n, plural, one {# deck} other {# decks}}",
  "shelf.empty": "No decks match.",
  "shelf.favorites": "Favorites",
+ "shelf.filters": "Filters",
+ "shelf.filters_on": "{n, plural, one {# filter on} other {# filters on}}",
  "shelf.hero": "Hero",
  "shelf.hero_any": "Any Hero",
  "shelf.hidden_note": "{n, plural, one {# starter deck is hidden.} other {# starter decks are hidden.}}",
