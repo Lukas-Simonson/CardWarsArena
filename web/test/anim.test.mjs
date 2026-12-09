@@ -26,7 +26,8 @@ test("a Creature that appears drops in on its side; one that leaves leaves a gho
 
   const gone = next((v) => { v.players[1].lanes[0].creature = null; });
   const fx = plan(view(), gone, [{ kind: "die", player: 1, card: 30 }], ctx);
-  assert.deepEqual(fx, [{ t: "ghost", seat: 1, lane: 0, card: "cool-dog", status: "ready", delay: DIE_DELAY }]);
+  assert.deepEqual(fx, [{ t: "ghost", seat: 1, lane: 0, card: "cool-dog", status: "ready", thing: fx[0].thing, delay: DIE_DELAY }]);
+  assert.equal(fx[0].thing.card, "cool-dog", "the ghost keeps what the Creature showed (ATK, DEF, tokens) until it goes");
   assert.equal(plan(view(), gone, [{ kind: "bounce", player: 1, card: 30 }], ctx)[0].delay, 0, "bounced, not destroyed: no lingering");
 });
 
@@ -270,4 +271,18 @@ test("the numbers burning changes are held until its animation, then change (#12
   t.mock.timers.tick(100);
   assert.equal(def.lastChild.textContent, "1");
   assert.equal(hp.lastChild.textContent, "20");
+});
+
+test("a Creature that burning kills keeps its numbers until it dies, and a hit on a Creature not yet hurt waits to turn it red (#125)", () => {
+  const prev = view();
+  prev.players[1].lanes[0].creature = { uid: 90, card: "cool-dog", status: "ready", damage: 0, tokens: { attack: 1 } };
+  prev.players[1].lanes[1].creature = { uid: 91, card: "cool-dog", status: "ready", damage: 1 };
+  const events = [{ kind: "turn_start", player: 1 }, { kind: "damage", player: 1, lane: 0, card: 90, amount: 1, cause: "burn" }, { kind: "damage", player: 1, lane: 1, card: 91, amount: 1, cause: "burn" }, { kind: "die", player: 1, lane: 0, card: 90 }];
+  const v = next((x) => { x.players[1].lanes[0].creature = null; x.players[1].lanes[1].creature = { uid: 91, card: "cool-dog", status: "ready", damage: 2 }; });
+  const fx = plan(prev, v, events, ctx);
+  const ghost = fx.find((f) => f.t === "ghost");
+  assert.equal(ghost.thing.tokens.attack, 1);
+  assert.equal(ghost.thing.damage, 0);
+  const hits = fx.filter((f) => f.t === "hit");
+  assert.deepEqual(hits.map((f) => [f.lane, f.wasHurt]), [[0, false], [1, true]]);
 });

@@ -471,7 +471,7 @@ function logParts(line, names, on) {
 }
 
 /** The tokens on a Creature: a round token for each kind, under the ATK badge (attack tokens) or the DEF badge (burn), with a count above one. */
-function tokenRow(tokens) {
+export function tokenRow(tokens) {
   return tokenChips(tokens).map((k) =>
     h("span", { class: `ttoken ${k.kind} under-${k.under}`, title: t(k.title, { n: k.n }), "aria-label": t(k.title, { n: k.n }) },
       k.img ? h("img", { src: k.img, alt: "", "aria-hidden": "true", draggable: "false" }) : h("i", { "aria-hidden": "true" }, k.icon),
@@ -479,7 +479,7 @@ function tokenRow(tokens) {
 }
 
 /** Attack and Defense left, big and beside the card (not rotating with it). */
-function tileStats(card, c) {
+export function tileStats(card, c) {
   const base = card?.attack ?? 0;
   const atk = c.attack ?? base;
   const left = (c.defense ?? card?.defense ?? 0) - (c.damage ?? 0);
